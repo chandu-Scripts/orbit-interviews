@@ -1,5 +1,8 @@
 import { peakIn, daySlots, dayStart, monthGrid } from './slots.js';
 const $=s=>document.querySelector(s);
+// Dialog content scrolls inside .dlg-scroll so the glass rim stays on the dialog edge.
+const wrapScroll=d=>{if(d.firstElementChild?.classList.contains('dlg-scroll'))return;const w=document.createElement('div');w.className='dlg-scroll';w.append(...d.childNodes);d.append(w);};
+for(const id of ['#editor','#confirm-dialog']){const d=document.querySelector(id),show=d.showModal.bind(d);d.showModal=()=>{wrapScroll(d);show();};}
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={grid:'M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h6v6h-6z',calendar:'M4 5h16v16H4z M8 3v4 M16 3v4 M4 11h16',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M16 3a4 4 0 0 1 0 8',clock:'M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',arrow:'M5 12h14 M13 6l6 6-6 6',plus:'M12 5v14 M5 12h14',chevron:'M9 5l7 7-7 7',check:'M5 12l4 4L19 6',close:'M6 6l12 12 M6 18L18 6',logout:'M9 5H4v14h5 M9 12h12 M17 8l4 4-4 4',edit:'M15 5l4 4 M4 20l4-1L20 7a2 2 0 0 0-4-4L4 15z',trash:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',spark:'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',shield:'M12 3l8 4v6c0 5-8 9-8 9S4 18 4 13V7z M8 12l3 3 5-5'};
 const icon=(name,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.spark}"/></svg>`;
