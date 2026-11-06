@@ -1,5 +1,11 @@
-import { peakIn, daySlots, dayStart, monthGrid } from './slots.js';
+import { peakIn, daySlots, dayStart, monthGrid, withoutOwn, freeRun, durationOptions, durationLabel } from './slots.js';
 const $=s=>document.querySelector(s);
+// Lock the page behind any open modal dialog (counter keeps a confirm over the glass window locked).
+let lockDepth=0,lockY=0;
+const lockScroll=()=>{if(lockDepth++)return;lockY=window.scrollY;const b=document.body.style;b.position='fixed';b.top=`-${lockY}px`;b.left='0';b.right='0';b.width='100%';};
+const unlockScroll=()=>{if(!lockDepth||--lockDepth)return;const b=document.body.style;b.position='';b.top='';b.left='';b.right='';b.width='';window.scrollTo(0,lockY);};
+const nativeShowModal=HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal=function(){if(!this.open){lockScroll();this.addEventListener('close',unlockScroll,{once:true});}nativeShowModal.call(this);};
 // Dialog content scrolls inside .dlg-scroll so the glass rim stays on the dialog edge.
 const wrapScroll=d=>{if(d.firstElementChild?.classList.contains('dlg-scroll'))return;const w=document.createElement('div');w.className='dlg-scroll';w.append(...d.childNodes);d.append(w);};
 for(const id of ['#editor','#confirm-dialog']){const d=document.querySelector(id),show=d.showModal.bind(d);d.showModal=()=>{wrapScroll(d);show();};}
@@ -26,67 +32,117 @@ async function showAccount(){
  dialog.innerHTML=`<div class="dialog-heading"><h2 id="confirm-title">My account</h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Close my account">${icon('close')}</button></div><div class="account-body"><div class="account-name"><div><strong>${escape(a.name)}</strong><small>${escape(a.email)}</small></div><button type="button" class="secondary" data-action="edit-name">${icon('edit')}<span>Edit name</span></button></div><div class="account-badges"><span class="badge">${a.role==='admin'?'Administrator':'Candidate'}</span><span class="badge subtle">${escape(a.status)}</span><span class="badge subtle">Member since ${escape(since)}</span></div><div class="account-stats"><article><strong>${a.upcoming}</strong><span>Upcoming</span></article><article><strong>${a.completed}</strong><span>Completed</span></article><article><strong>${a.cancelled}</strong><span>Cancelled</span></article></div><h3>Download my data</h3><p class="muted">Your account details and your own interviews. Times are in IST.</p><div class="account-actions"><a class="secondary link-button" href="/api/me/export?format=csv" download>Download CSV</a><a class="secondary link-button" href="/api/me/export?format=json" download>Download JSON</a></div><h3>Security</h3><p class="muted">Sign out of every browser and phone where you are signed in, including this one.</p><button type="button" class="secondary danger" data-action="revoke-sessions">${icon('logout')}<span>Sign out on all devices</span></button></div>`;
  if(!dialog.open)dialog.showModal();
 }
-// ---- Check slots: mobile glass window. One window, three steps: calendar -> that day's slots -> booking details ----
-const glass={month:'',date:'',intervals:[],capacity:1,status:'idle',error:'',version:0,step:0,slot:0,minutes:30,maxFree:1};
+// ---- Glass window: one window, a stack of panels (cal, slots, form, details) shown on two alternating faces ----
+// Panel i is rendered on face i%2 and the window rotates 180deg per step, so any forward/back path flips smoothly.
+const glass={month:'',date:'',intervals:[],capacity:1,status:'idle',error:'',version:0,stack:[],index:0,slot:0,minutes:30,maxFree:1,edit:null,draft:{}};
 const isMobile=()=>matchMedia('(max-width:720px)').matches;
 const glassClose=()=>`<button type="button" class="glass-icon-btn" data-action="glass-close" aria-label="Close">${icon('close')}</button>`;
-function glassFront(){
+const glassBackBtn=label=>`<button type="button" class="glass-change" data-action="glass-pop">${icon('arrow','flip-x')} ${label}</button>`;
+const glassIntervals=()=>glass.edit?withoutOwn(glass.intervals,glass.edit.start,glass.edit.end):glass.intervals;
+const glassFace=index=>$(`#glass-face-${index%2}`);
+const glassWhen=()=>`${dateLabel(glass.slot,{weekday:'short',day:'numeric',month:'short'})} · ${time(glass.slot)} – ${time(glass.slot+glass.minutes*60000)}`;
+function glassCal(){
  const [y,m]=glass.month.split('-').map(Number),now=today(),atFirstMonth=glass.month<=now.slice(0,7);
  const title=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(y,m-1,1)));
  const cells=monthGrid(y,m).flat().map(d=>{if(!d)return '<span></span>';const past=d<now;return `<button type="button" class="glass-day${d===now?' today':''}${d===glass.date?' selected':''}" ${past?'disabled':''} data-action="glass-date" data-day="${d}" aria-label="${escape(dateLabel(d,{weekday:'long',day:'numeric',month:'long'}))}">${Number(d.slice(8))}</button>`;}).join('');
- return `<div class="glass-head"><h2 id="glass-title-front" tabindex="-1">Check slots</h2>${glassClose()}</div><div class="glass-month"><button type="button" class="glass-icon-btn" data-action="glass-month" data-delta="-1" ${atFirstMonth?'disabled':''} aria-label="Previous month">${icon('arrow','flip-x')}</button><strong aria-live="polite">${escape(title)}</strong><button type="button" class="glass-icon-btn" data-action="glass-month" data-delta="1" aria-label="Next month">${icon('arrow')}</button></div><div class="glass-weekdays" aria-hidden="true">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>`<span>${w}</span>`).join('')}</div><div class="glass-days">${cells}</div><p class="glass-hint">Pick a date to see its slots · times in IST</p>`;
+ const head=glass.index>0?`<div class="glass-head">${glassBackBtn('Back')}${glassClose()}</div><h2 class="glass-title" id="glass-title-cal" tabindex="-1">Pick a new date</h2>`:`<div class="glass-head"><h2 id="glass-title-cal" tabindex="-1">Check slots</h2>${glassClose()}</div>`;
+ return `${head}<div class="glass-month"><button type="button" class="glass-icon-btn" data-action="glass-month" data-delta="-1" ${atFirstMonth?'disabled':''} aria-label="Previous month">${icon('arrow','flip-x')}</button><strong aria-live="polite">${escape(title)}</strong><button type="button" class="glass-icon-btn" data-action="glass-month" data-delta="1" aria-label="Next month">${icon('arrow')}</button></div><div class="glass-weekdays" aria-hidden="true">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>`<span>${w}</span>`).join('')}</div><div class="glass-days">${cells}</div><p class="glass-hint">Pick a date to see its slots · times in IST</p>`;
 }
-function glassBack(){
+function glassSlots(){
  const label={available:'Available',booked:'Booked',past:'Past'};
  let body='';
  if(glass.status==='loading')body='<p class="glass-state">Checking availability…</p>';
  else if(glass.status==='error')body=`<div class="glass-state"><p>${escape(glass.error||'Could not load slots.')}</p><button type="button" class="glass-retry" data-action="glass-retry">Try again</button></div>`;
- else if(glass.status==='ready')body=`<div class="glass-slots">${daySlots(glass.date,glass.intervals,glass.capacity,Date.now()).map(s=>s.state==='available'?`<button type="button" class="glass-slot available" data-action="glass-slot" data-start="${s.start}" aria-label="${time(s.start)} available, tap to book"><span>${time(s.start)}</span><small>Available</small></button>`:`<button type="button" class="glass-slot ${s.state}" disabled aria-label="${time(s.start)} ${s.state}"><span>${time(s.start)}</span><small>${label[s.state]}</small></button>`).join('')}</div>`;
- return `<div class="glass-head"><button type="button" class="glass-change" data-action="glass-back">${icon('arrow','flip-x')} Change date</button>${glassClose()}</div><h2 id="glass-title-back" tabindex="-1">${glass.date?escape(dateLabel(glass.date,{weekday:'long',day:'numeric',month:'long'})):''}</h2><div class="glass-legend"><span class="available"><i></i>Available</span><span class="booked"><i></i>Booked</span><span class="past"><i></i>Past</span></div>${body}`;
+ else if(glass.status==='ready')body=`<div class="glass-slots">${daySlots(glass.date,glassIntervals(),glass.capacity,Date.now()).map(s=>s.state==='available'?`<button type="button" class="glass-slot available" data-action="glass-slot" data-start="${s.start}" aria-label="${time(s.start)} available, tap to book"><span>${time(s.start)}</span><small>Available</small></button>`:`<button type="button" class="glass-slot ${s.state}" disabled aria-label="${time(s.start)} ${s.state}"><span>${time(s.start)}</span><small>${label[s.state]}</small></button>`).join('')}</div>`;
+ return `<div class="glass-head">${glassBackBtn('Change date')}${glassClose()}</div><h2 class="glass-title" id="glass-title-slots" tabindex="-1">${glass.date?escape(dateLabel(glass.date,{weekday:'long',day:'numeric',month:'long'})):''}</h2><div class="glass-legend"><span class="available"><i></i>Available</span><span class="booked"><i></i>Booked</span><span class="past"><i></i>Past</span></div>${body}`;
 }
-const glassDurations=[[30,'30m'],[45,'45m'],[60,'1h'],[90,'1.5h'],[120,'2h']];
-const glassWhen=()=>`${dateLabel(glass.slot,{weekday:'short',day:'numeric',month:'short'})} · ${time(glass.slot)} – ${time(glass.slot+glass.minutes*60000)}`;
+const glassChips=()=>durationOptions(glass.edit?glass.edit.minutes:0).map(n=>`<button type="button" class="glass-chip${n===glass.minutes?' on':''}" data-action="glass-duration" data-minutes="${n}" ${Math.ceil(n/30)>glass.maxFree?'disabled':''} aria-pressed="${n===glass.minutes}">${durationLabel(n)}</button>`).join('');
+const glassWho=selected=>isAdmin()?`<label>Candidate<select name="user_id" required>${state.admin.users.filter(u=>u.status==='approved').map(u=>`<option value="${u.id}" ${selected===u.id?'selected':''}>${escape(u.name)}</option>`).join('')}</select></label>`:'';
+const glassRounds='<datalist id="glass-rounds"><option value="HR screening"><option value="Technical round 1"><option value="Technical round 2"><option value="Managerial round"><option value="Culture & collaboration"></datalist>';
 function glassForm(){
- const who=isAdmin()?`<label>Candidate<select name="user_id" required>${state.admin.users.filter(u=>u.status==='approved').map(u=>`<option value="${u.id}" ${state.user.id===u.id?'selected':''}>${escape(u.name)}</option>`).join('')}</select></label>`:'';
- const chips=glassDurations.map(([n,l])=>`<button type="button" class="glass-chip${n===glass.minutes?' on':''}" data-action="glass-duration" data-minutes="${n}" ${Math.ceil(n/30)>glass.maxFree?'disabled':''} aria-pressed="${n===glass.minutes}">${l}</button>`).join('');
- return `<div class="glass-head"><button type="button" class="glass-change" data-action="glass-slots-back">${icon('arrow','flip-x')} Slots</button>${glassClose()}</div><h2 id="glass-title-form" tabindex="-1">New interview</h2><p class="glass-when" id="glass-when">${escape(glassWhen())}</p><form id="glass-booking" class="glass-form" data-start="${glass.slot}" data-minutes="${glass.minutes}"><div class="glass-fields">${who}<label>Company<input name="company" placeholder="e.g. Linear" maxlength="120" required autocomplete="off"></label><label>Interview round<input name="round" placeholder="e.g. Technical round 1" maxlength="80" required list="glass-rounds" autocomplete="off"><datalist id="glass-rounds"><option value="HR screening"><option value="Technical round 1"><option value="Technical round 2"><option value="Managerial round"><option value="Culture & collaboration"></datalist></label><div class="glass-duration"><span>Duration</span><div class="glass-chips">${chips}</div></div><label>Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Optional"></textarea></label></div><p class="glass-error" id="glass-error" role="alert"></p><button type="submit" class="primary glass-submit">Add interview ${icon('arrow')}</button></form>`;
+ return `<div class="glass-head">${glassBackBtn('Slots')}${glassClose()}</div><h2 class="glass-title" id="glass-title-form" tabindex="-1">New interview</h2><p class="glass-when" id="glass-when">${escape(glassWhen())}</p><form id="glass-booking" class="glass-form" data-mode="new" data-start="${glass.slot}" data-minutes="${glass.minutes}"><div class="glass-fields">${glassWho(state.user.id)}<label>Company<input name="company" placeholder="e.g. Linear" maxlength="120" required autocomplete="off"></label><label>Interview round<input name="round" placeholder="e.g. Technical round 1" maxlength="80" required list="glass-rounds" autocomplete="off">${glassRounds}</label><div class="glass-duration"><span>Duration</span><div class="glass-chips">${glassChips()}</div></div><label>Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Optional"></textarea></label></div><p class="glass-error" id="glass-error" role="alert"></p><button type="submit" class="primary glass-submit">Add interview ${icon('arrow')}</button></form>`;
 }
-function glassStep(n){
- const flip=$('#glass-flip'),front=$('#glass-front'),back=$('#glass-back');glass.step=n;
- // The front face shows the calendar (step 0) or the booking form (step 2); swap only while it is turned away.
- if(n===2){$('#glass-cal').hidden=true;$('#glass-form').hidden=false;}
- if(n===0){$('#glass-cal').hidden=false;$('#glass-form').hidden=true;}
- front.setAttribute('aria-labelledby',n===2?'glass-title-form':'glass-title-front');
- const shown=n===1?back:front,hidden=n===1?front:back;
- shown.removeAttribute('inert');shown.removeAttribute('aria-hidden');hidden.setAttribute('inert','');hidden.setAttribute('aria-hidden','true');
- flip.dataset.step=String(n);
- setTimeout(()=>(n===1?back:n===2?$('#glass-form'):$('#glass-cal')).querySelector('h2')?.focus({preventScroll:true}),60);
+function glassDetails(){
+ const e=glass.edit,d=glass.draft,rescheduled=glass.slot!==e.start;
+ const statuses=[['scheduled','Scheduled'],['completed','Completed'],['cancelled','Cancelled']].map(([v,l])=>`<button type="button" class="glass-chip${d.status===v?' on':''}" data-action="glass-status" data-status="${v}" aria-pressed="${d.status===v}">${l}</button>`).join('');
+ return `<div class="glass-head"><h2 id="glass-title-details" tabindex="-1">Interview details</h2>${glassClose()}</div><div class="glass-when-row"><p class="glass-when" id="glass-when">${escape(glassWhen())}</p><button type="button" class="glass-link" data-action="glass-change-time">${icon('calendar')} Change time</button></div><form id="glass-booking" class="glass-form" data-mode="edit" data-id="${e.id}" data-start="${glass.slot}" data-minutes="${glass.minutes}"><div class="glass-fields">${glassWho(d.user_id)}<label>Company<input name="company" maxlength="120" required autocomplete="off" value="${escape(d.company)}"></label><label>Interview round<input name="round" maxlength="80" required list="glass-rounds" autocomplete="off" value="${escape(d.round)}">${glassRounds}</label>${rescheduled?`<div class="glass-duration"><span>Duration</span><div class="glass-chips">${glassChips()}</div></div>`:''}<div class="glass-duration"><span>Status</span><div class="glass-chips" id="glass-statuses">${statuses}</div></div><label>Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Optional">${escape(d.notes)}</textarea></label></div><p class="glass-error" id="glass-error" role="alert"></p><div class="glass-actions"><button type="button" class="glass-remove" data-action="glass-remove">${icon('trash')} Remove</button><button type="submit" class="primary glass-submit">Save changes ${icon('arrow')}</button></div></form>`;
+}
+const glassPanels={cal:glassCal,slots:glassSlots,form:glassForm,details:glassDetails};
+function glassCaptureDraft(){
+ const f=$('#glass-booking');if(!f||f.dataset.mode!=='edit')return;
+ const data=Object.fromEntries(new FormData(f));glass.draft={...glass.draft,company:data.company,round:data.round,notes:data.notes,user_id:data.user_id??glass.draft.user_id};
+}
+// Render the panel at `index` into its (currently hidden) face, then rotate to it.
+function glassShow(index){
+ const name=glass.stack[index],face=glassFace(index),other=glassFace(index+1);glass.index=index;
+ face.innerHTML=glassPanels[name]();face.setAttribute('aria-labelledby',`glass-title-${name}`);
+ face.removeAttribute('inert');face.removeAttribute('aria-hidden');other.setAttribute('inert','');other.setAttribute('aria-hidden','true');
+ $('#glass-flip').style.setProperty('--step',String(index));
+ setTimeout(()=>face.querySelector('h2')?.focus({preventScroll:true}),60);
+}
+const glassPush=name=>{glassCaptureDraft();glass.stack=[...glass.stack.slice(0,glass.index+1),name];glassShow(glass.index+1);};
+const glassPop=()=>{glassCaptureDraft();glassShow(glass.index-1);};
+function glassMount(){
+ $('#slot-window').innerHTML='<div class="glass-scene"><div class="glass-flip" id="glass-flip"><section class="glass-face glass-front" id="glass-face-0"></section><section class="glass-face glass-back" id="glass-face-1" inert aria-hidden="true"></section></div></div>';
+ $('#glass-flip').style.setProperty('--step','0');
+ const name=glass.stack[0],face=glassFace(0);face.innerHTML=glassPanels[name]();face.setAttribute('aria-labelledby',`glass-title-${name}`);
+ $('#slot-window').showModal();
 }
 function openGlass(day=''){
- glass.month=(day||today()).slice(0,7);glass.date='';glass.status='idle';glass.error='';glass.step=0;glass.version++;
- $('#slot-window').innerHTML=`<div class="glass-scene"><div class="glass-flip" id="glass-flip" data-step="0"><section class="glass-face glass-front" id="glass-front" aria-labelledby="glass-title-front"><div class="glass-panel" id="glass-cal">${glassFront()}</div><div class="glass-panel" id="glass-form" hidden></div></section><section class="glass-face glass-back" id="glass-back" aria-labelledby="glass-title-back" inert aria-hidden="true">${glassBack()}</section></div></div>`;
- $('#slot-window').showModal();
- if(day&&day>=today())glassPick(day);
+ const start=day&&day>=today()?day:'';
+ Object.assign(glass,{edit:null,draft:{},month:(start||today()).slice(0,7),date:'',status:'idle',error:'',stack:['cal'],index:0,version:glass.version+1});
+ glassMount();if(start)glassPick(start);
 }
-async function glassPick(day){
- const version=++glass.version;glass.date=day;glass.status='loading';
- $('#glass-cal').innerHTML=glassFront();$('#glass-back').innerHTML=glassBack();glassStep(1);
- try{const start=dayStart(day),result=await api(`/api/availability?start=${start}&end=${start+86400000}`);if(version!==glass.version)return;glass.intervals=result.intervals;glass.capacity=result.capacity;glass.status='ready';}
+function openGlassInterview(id){
+ const old=state.interviews.find(x=>x.id===id);if(!old)return openEditor(id);
+ const minutes=Math.round((old.end-old.start)/60000);
+ Object.assign(glass,{edit:{id:old.id,revision:old.revision,start:old.start,end:old.end,minutes},draft:{company:old.company,round:old.round,notes:old.notes||'',status:old.status,user_id:old.user_id},slot:old.start,minutes,maxFree:1,date:'',status:'idle',error:'',stack:['details'],index:0,version:glass.version+1});
+ glassMount();
+}
+async function glassLoadDay(version){
+ try{const start=dayStart(glass.date),result=await api(`/api/availability?start=${start}&end=${start+86400000}`);if(version!==glass.version)return;glass.intervals=result.intervals;glass.capacity=result.capacity;glass.status='ready';}
  catch(e){if(version!==glass.version)return;glass.status='error';glass.error=e.message;}
- $('#glass-back').innerHTML=glassBack();
+ if(glass.stack[glass.index]==='slots')glassFace(glass.index).innerHTML=glassSlots();
 }
-function glassOpenForm(start){
- const slots=daySlots(glass.date,glass.intervals,glass.capacity,Date.now());let free=0;
- for(let i=slots.findIndex(s=>s.start===start);i>=0&&i<slots.length&&slots[i].state==='available';i++)free++;
- glass.slot=start;glass.minutes=30;glass.maxFree=Math.max(1,free);
- $('#glass-form').innerHTML=glassForm();glassStep(2);
+async function glassPick(day){const version=++glass.version;glass.date=day;glass.status='loading';glassPush('slots');await glassLoadDay(version);}
+async function glassRetry(){const version=++glass.version;glass.status='loading';glassFace(glass.index).innerHTML=glassSlots();await glassLoadDay(version);}
+function glassSelectSlot(start){
+ const slots=daySlots(glass.date,glassIntervals(),glass.capacity,Date.now());
+ glass.maxFree=Math.max(1,freeRun(slots,slots.findIndex(s=>s.start===start)));glass.slot=start;
+ if(glass.edit){
+  const fits=n=>Math.ceil(n/30)<=glass.maxFree,keep=glass.edit.minutes;
+  glass.minutes=fits(keep)?keep:([...durationOptions(keep)].reverse().find(fits)||30);glassPush('details');
+ }else{glass.minutes=30;glassPush('form');}
+}
+function glassChangeTime(){
+ glassCaptureDraft();const base=glass.slot>Date.now()?glass.slot:Date.now();
+ glass.month=dateKey(base).slice(0,7);glass.date=dateKey(glass.slot);glassPush('cal');
 }
 function glassSetMinutes(n){
  glass.minutes=n;const f=$('#glass-booking');f.dataset.minutes=String(n);
- document.querySelectorAll('#glass-form .glass-chip').forEach(c=>{const on=Number(c.dataset.minutes)===n;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on));});
+ document.querySelectorAll('#glass-booking .glass-chip[data-minutes]').forEach(c=>{const on=Number(c.dataset.minutes)===n;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on));});
  $('#glass-when').textContent=glassWhen();$('#glass-error').textContent='';
 }
+function glassSetStatus(status){
+ glass.draft.status=status;
+ document.querySelectorAll('#glass-statuses .glass-chip').forEach(c=>{const on=c.dataset.status===status;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on));});
+}
+async function glassRemove(){
+ const e=glass.edit;
+ if(!await ask({title:'Remove this interview?',message:'This removes the entry from Orbit. It does not cancel the interview with the company. Your admin can restore it if the slot is available.',label:'Remove entry'}))return;
+ try{await api(`/api/interviews/${e.id}`,'DELETE',{revision:e.revision});$('#slot-window').close();await refresh();toast('Interview removed. Its slot is now available.');}
+ catch(err){const el=$('#glass-error');if(el)el.textContent=err.message;else toast(err.message);}
+}
 document.addEventListener('click',e=>{if(e.target===$('#slot-window'))$('#slot-window').close();});
+// Keep the window above the on-screen keyboard: pin it to the visible viewport while the keyboard is up.
+function syncGlassViewport(){
+ const vv=window.visualViewport,w=$('#slot-window');if(!vv||!w.open)return;
+ const root=document.documentElement.style;root.setProperty('--vv-h',`${Math.round(vv.height)}px`);root.setProperty('--vv-top',`${Math.round(vv.offsetTop)}px`);
+ w.classList.toggle('kbd',window.innerHeight-vv.height>120);
+}
+window.visualViewport?.addEventListener('resize',syncGlassViewport);window.visualViewport?.addEventListener('scroll',syncGlassViewport);
+$('#slot-window').addEventListener('close',()=>$('#slot-window').classList.remove('kbd'));
+document.addEventListener('focusin',e=>{if(e.target.closest?.('#slot-window .glass-fields'))setTimeout(()=>e.target.scrollIntoView({block:'nearest',behavior:'smooth'}),280);});
 function showPrivacy(){
  const dialog=$('#confirm-dialog');
  dialog.innerHTML=`<div class="dialog-heading"><h2 id="confirm-title">Your data, explained</h2><button type="button" class="icon-button" data-action="close-privacy" aria-label="Close privacy policy">${icon('close')}</button></div><div class="privacy-policy"><p class="muted">Orbit Interviews · Privacy Policy · Updated 6 November 2026</p><h3>What Google shares</h3><p>We use your name, verified email address and a Google account identifier to create and recognise your account. Google may include a profile picture in its basic profile response; Orbit does not save that picture. We never receive your Google password and do not request access to Gmail messages, contacts or Drive files.</p><h3>What Orbit stores and why</h3><p>We store your account and approval status, interview details you enter, and settings needed to coordinate availability. Interview details include company, round, start and end times, status and optional notes. Login sessions keep you signed in, and an activity history records changes for administrative review and recovery.</p><h3>Who can see it</h3><p>You can see your own interviews. Workspace administrators can see and manage candidate accounts and interview entries. Other candidates see shared availability without your name, company or notes. Google handles sign-in under its own privacy policy.</p><h3>Storage and retention</h3><p>Orbit currently stores its records in the database on the computer running the app. Account and interview records do not have an automatic deletion date. Removing an interview moves it to recoverable storage; removing an account blocks access but retains account details and activity history. These actions are not permanent data erasure.</p><h3>Request account or data deletion</h3><p>Email the administrator from your registered email address to request permanent deletion and explain whether you want your account, interview records, or both removed. The administrator will review the request and clarify what can be removed from current records, activity history and any backups. Sending a request does not automatically delete data.</p><a class="primary" href="mailto:thammisetti.chandu123@gmail.com?subject=Orbit%20account%20and%20data%20deletion%20request">Email a deletion request</a><p class="contact-address">Administrator: thammisetti.chandu123@gmail.com</p><h3>Your choices</h3><p>You can stop using Orbit and remove its Google sign-in connection from your Google Account. Disconnecting Google does not automatically delete records already saved in Orbit. Contact the administrator for questions or corrections.</p><p><a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Manage your Google connections</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a></p></div>`;
@@ -133,19 +189,21 @@ document.addEventListener('click',async event=>{const b=event.target.closest('bu
  if(b.dataset.view){state.view=b.dataset.view;shell();window.scrollTo({top:0,behavior:'smooth'});return;}
  if(b.dataset.date){state.date=b.dataset.date;shell();return;}
  const action=b.dataset.action;if(!action)return;if(action==='privacy'){event.preventDefault();return showPrivacy();}if(action==='close-privacy'||action==='close-dialog')return $('#confirm-dialog').close();
- if(action==='add')return isMobile()?openGlass(b.classList.contains('add-inline')?state.date:''):openEditor();if(action==='edit')return openEditor(b.dataset.id);if(action==='slot')return openEditor(null,Number(b.dataset.start));if(action==='close')return $('#editor').close();
+ if(action==='add')return isMobile()?openGlass(b.classList.contains('add-inline')?state.date:''):openEditor();if(action==='edit')return isMobile()?openGlassInterview(b.dataset.id):openEditor(b.dataset.id);if(action==='slot')return openEditor(null,Number(b.dataset.start));if(action==='close')return $('#editor').close();
  if(action==='duration'){const f=$('#interview-form');const [h,m]=f.elements.start.value.split(':').map(Number);const minutes=h*60+m+Number(b.dataset.minutes);if(minutes>=1440)return toast('Choose an end time on the same day.');f.elements.end.value=`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;return;}
  if(action==='week'){state.date=addDays(state.date,Number(b.dataset.offset));shell();return;}
  if(action==='demo'){b.disabled=true;await api('/api/demo-login','POST',{persona:b.dataset.persona});state.view='overview';return await refresh(true);}
  if(action==='check-slots')return openGlass();
- if(action==='glass-month'){const delta=Number(b.dataset.delta),[y,mo]=glass.month.split('-').map(Number),n=new Date(Date.UTC(y,mo-1+delta,1));glass.month=`${n.getUTCFullYear()}-${String(n.getUTCMonth()+1).padStart(2,'0')}`;$('#glass-cal').innerHTML=glassFront();$(`#glass-cal [data-delta="${delta}"]:not(:disabled)`)?.focus();return;}
+ if(action==='glass-month'){const delta=Number(b.dataset.delta),[y,mo]=glass.month.split('-').map(Number),n=new Date(Date.UTC(y,mo-1+delta,1));glass.month=`${n.getUTCFullYear()}-${String(n.getUTCMonth()+1).padStart(2,'0')}`;glassFace(glass.index).innerHTML=glassCal();glassFace(glass.index).querySelector(`[data-delta="${delta}"]:not(:disabled)`)?.focus();return;}
  if(action==='glass-date')return await glassPick(b.dataset.day);
- if(action==='glass-retry')return await glassPick(glass.date);
- if(action==='glass-back'){glassStep(0);return;}
- if(action==='glass-slots-back'){glassStep(1);return;}
+ if(action==='glass-retry')return await glassRetry();
+ if(action==='glass-pop'){glassPop();return;}
  if(action==='glass-close')return $('#slot-window').close();
- if(action==='glass-slot'){glassOpenForm(Number(b.dataset.start));return;}
+ if(action==='glass-slot'){glassSelectSlot(Number(b.dataset.start));return;}
  if(action==='glass-duration'){glassSetMinutes(Number(b.dataset.minutes));return;}
+ if(action==='glass-status'){glassSetStatus(b.dataset.status);return;}
+ if(action==='glass-change-time'){glassChangeTime();return;}
+ if(action==='glass-remove')return await glassRemove();
  if(action==='account'){closeProfile();return await showAccount();}
  if(action==='edit-name'){const current=$('.account-name strong').textContent;await closeDialog();try{const name=await ask({title:'Edit your name',message:'This is the name admins and the team see next to your interviews.',label:'Save name',value:current});if(name!==null&&name.trim()!==current){await api('/api/me/profile','PUT',{name});await refresh();toast('Name updated.');}}catch(e){toast(e.message);}return await showAccount();}
  if(action==='revoke-sessions'){await closeDialog();if(!await ask({title:'Sign out on all devices?',message:'You will be signed out here and on every other browser or phone. You can sign in again any time.',label:'Sign out everywhere'}))return await showAccount();await api('/api/me/sessions/revoke','POST',{});state.view='overview';return await refresh();}
@@ -163,7 +221,9 @@ document.addEventListener('change',event=>{if(event.target.id==='calendar-date')
 document.addEventListener('input',event=>{if(event.target.id==='search'){state.search=event.target.value;const container=document.createElement('div');container.innerHTML=historyPanel();$('#history-list').innerHTML=container.querySelector('#history-list').innerHTML;}});
 document.addEventListener('submit',async event=>{if(!['interview-form','capacity-form','glass-booking'].includes(event.target.id))return;event.preventDefault();const f=event.target,b=f.querySelector('button[type="submit"]');b.disabled=true;try{
  if(f.id==='interview-form'){const data=Object.fromEntries(new FormData(f));const old=state.interviews.find(x=>x.id===f.dataset.id);const start=Date.parse(`${data.date}T${data.start}:00+05:30`),end=Date.parse(`${data.date}T${data.end}:00+05:30`);if(end<=start)throw Error('End time must be later than start time.');await mutate(()=>api(`/api/interviews${old?`/${old.id}`:''}`,old?'PUT':'POST',{...data,start,end,revision:old?.revision}),'Interview saved. You’re all set.');}
- if(f.id==='glass-booking'){const data=Object.fromEntries(new FormData(f)),start=Number(f.dataset.start),end=start+Number(f.dataset.minutes)*60000;await api('/api/interviews','POST',{company:data.company,round:data.round,notes:data.notes||'',user_id:data.user_id,start,end,status:'scheduled'});$('#slot-window').close();await refresh();toast('Interview saved. You’re all set.');}
+ if(f.id==='glass-booking'){const data=Object.fromEntries(new FormData(f)),start=Number(f.dataset.start),end=start+Number(f.dataset.minutes)*60000,body={company:data.company,round:data.round,notes:data.notes||'',user_id:data.user_id,start,end};
+  if(f.dataset.mode==='edit')await api(`/api/interviews/${f.dataset.id}`,'PUT',{...body,status:glass.draft.status,revision:glass.edit.revision});else await api('/api/interviews','POST',{...body,status:'scheduled'});
+  $('#slot-window').close();await refresh();toast('Interview saved. You’re all set.');}
  if(f.id==='capacity-form')await mutate(()=>api('/api/admin/capacity','PUT',{capacity:Number(f.elements.capacity.value)}),'Interview limit updated.');
  }catch(e){if(f.id==='interview-form')$('#form-error').textContent=e.message;else if(f.id==='glass-booking')$('#glass-error').textContent=e.message;else toast(e.message);}finally{b.disabled=false;}});
 $('#editor').addEventListener('click',e=>{if(e.target===$('#editor'))$('#editor').close();});

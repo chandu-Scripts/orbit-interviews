@@ -57,14 +57,14 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Rescheduling is atomic; a rejected change leaves the original entry intact. Revision checks prevent stale edits from overwriting newer changes.
 - Cancellation or removal frees capacity. Removal is recoverable by admins; restoration rechecks capacity and candidate approval.
 - Lowering capacity preserves existing interviews and displays a conflict warning.
-- On mobile, **Check slots** and **Add interview** open one frosted-glass window with three steps: pick a date on the calendar, the window flips to that day's 30-minute slots (green available, red booked, grey past), and tapping a green slot flips it again to a compact booking form for that time (company, round, duration, notes; admins also choose the candidate). Duration chips are limited to the consecutive free slots, and server rejections (for example a slot taken meanwhile) show inside the window. Desktop keeps the standard booking dialog, and the inline slot grid is unchanged.
+- On mobile, **Check slots** and **Add interview** open one frosted-glass window with three steps: pick a date on the calendar, the window flips to that day's 30-minute slots (green available, red booked, grey past), and tapping a green slot flips it again to a compact booking form for that time (company, round, duration, notes; admins also choose the candidate). Duration chips are limited to the consecutive free slots, and server rejections (for example a slot taken meanwhile) show inside the window. On mobile, opening an interview (View interview and every interview card) uses the same window: edit company, round, status and notes, remove it (with confirmation), or tap **Change time** to pick a new date and slot (the interview's own slots count as free). Desktop keeps the standard booking dialog, and the inline slot grid is unchanged. While any dialog is open the page behind is locked (no scroll leaking), and the glass window pins itself above the on-screen keyboard.
 - Blocking prevents access but preserves interviews. Removing a candidate revokes access and soft-deletes their entries. Reapproving a removed candidate does not automatically restore interviews.
 - Candidates see only their own entries. Shared availability exposes start/end intervals without names, companies, notes, or IDs.
 - Rescheduling is recorded in the activity history; current interview statuses are Scheduled, Completed, and Cancelled.
 
 ## Look and feel
 
-The whole interface uses a glass theme: a slowly drifting pastel gradient mesh behind frosted sidebar, header, bottom navigation, cards, dialogs and the sign-in panel. Major surfaces carry a shimmering light rim (an animated `--shine` angle on a masked conic-gradient ring); small tiles and controls get a static edge highlight. Effects degrade gracefully: browsers without `backdrop-filter` or users who request reduced transparency get near-opaque surfaces, and `prefers-reduced-motion` stops the background drift, the rim shimmer and the flip animation. Animated blur is GPU-heavy on low-end phones; mobile uses a lighter blur radius.
+The whole interface uses a glass theme: a slowly drifting pastel gradient mesh behind frosted sidebar, header, bottom navigation, cards, dialogs and the sign-in panel. Major surfaces carry a shimmering blue light rim (an animated `--shine` angle on a masked conic-gradient ring, app blue with a white-blue highlight); small tiles and controls get a static edge highlight. Effects degrade gracefully: browsers without `backdrop-filter` or users who request reduced transparency get near-opaque surfaces, and `prefers-reduced-motion` stops the background drift, the rim shimmer and the flip animation. Animated blur is GPU-heavy on low-end phones; mobile uses a lighter blur radius.
 
 ## My account
 
@@ -120,7 +120,7 @@ Browser verification checklist:
 - Check keyboard focus, native dialog focus trapping, date/time controls, scrolling with the mobile keyboard open, and reduced-motion settings.
 - Run a real Google login round trip on the deployment domain.
 
-The automated suite (32 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
+The automated suite (36 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
 
 ## Files
 

@@ -38,3 +38,28 @@ export function monthGrid(year, month) {
   while (cells.length % 7) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }
+
+// The window an interview occupies on the grid: start rounded down, end rounded up to the half hour.
+export const occupiedWindow = (start, end) => ({ start: Math.floor(start / SLOT_MS) * SLOT_MS, end: Math.ceil(end / SLOT_MS) * SLOT_MS });
+
+// Availability includes the interview being edited; drop its own occupied window so it does not block itself.
+export function withoutOwn(intervals, start, end) {
+  const own = occupiedWindow(start, end);
+  const i = intervals.findIndex(x => x.start === own.start && x.end === own.end);
+  return i < 0 ? intervals : [...intervals.slice(0, i), ...intervals.slice(i + 1)];
+}
+
+// Number of consecutive available slots starting at `index`.
+export function freeRun(slots, index) {
+  let n = 0;
+  for (let i = index; i >= 0 && i < slots.length && slots[i].state === 'available'; i++) n++;
+  return n;
+}
+
+// Duration choices in minutes; an existing odd duration (for example 75) is kept as an extra option.
+export function durationOptions(current = 0) {
+  const base = [30, 45, 60, 90, 120];
+  return current && !base.includes(current) ? [...base, current].sort((a, b) => a - b) : base;
+}
+
+export const durationLabel = m => m < 60 ? `${m}m` : m % 30 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`;

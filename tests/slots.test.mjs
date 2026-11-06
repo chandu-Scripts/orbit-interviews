@@ -38,3 +38,37 @@ test('peakIn counts simultaneous intervals only',()=>{
   assert.equal(peakIn([{start:0,end:10},{start:10,end:20}],0,20),1);
   assert.equal(peakIn([{start:0,end:20},{start:5,end:15}],0,20),2);
 });
+
+import { occupiedWindow, withoutOwn, freeRun, durationOptions, durationLabel } from '../public/slots.js';
+test('occupiedWindow rounds start down and end up to the half hour',()=>{
+  const day='2030-01-15';
+  assert.deepEqual(occupiedWindow(h(day,11),h(day,11,45)),{start:h(day,11),end:h(day,12)});
+  assert.deepEqual(occupiedWindow(h(day,10,45),h(day,11,15)),{start:h(day,10,30),end:h(day,11,30)});
+  assert.deepEqual(occupiedWindow(h(day,9),h(day,10)),{start:h(day,9),end:h(day,10)});
+});
+test('withoutOwn removes only the interview\'s own occupied window',()=>{
+  const day='2030-01-15',own=[h(day,11),h(day,11,45)];
+  const intervals=[{start:h(day,11),end:h(day,12)},{start:h(day,14),end:h(day,15)}];
+  assert.deepEqual(withoutOwn(intervals,...own),[{start:h(day,14),end:h(day,15)}]);
+  assert.equal(withoutOwn(intervals,h(day,16),h(day,17)).length,2);                       // no match: unchanged
+  const twin=[...intervals,{start:h(day,11),end:h(day,12)}];                               // capacity 2: another identical window stays
+  assert.equal(withoutOwn(twin,...own).filter(x=>x.start===h(day,11)).length,1);
+  // once its own window is removed, the interview can be rescheduled into its own slots
+  const now=h(day,0),slots=daySlots(day,withoutOwn(intervals,...own),1,now);
+  assert.equal(slots.find(s=>s.start===h(day,11)).state,'available');
+  assert.equal(daySlots(day,intervals,1,now).find(s=>s.start===h(day,11)).state,'booked');
+});
+test('freeRun counts consecutive available slots from an index',()=>{
+  const day='2030-01-15',now=h(day,0),slots=daySlots(day,[{start:h(day,10),end:h(day,10,30)}],1,now);
+  const at=t=>slots.findIndex(s=>s.start===h(day,...t));
+  assert.equal(freeRun(slots,at([8])),4);        // 8:00, 8:30, 9:00, 9:30 then 10:00 is booked
+  assert.equal(freeRun(slots,at([10])),0);
+  assert.equal(freeRun(slots,at([19,30])),1);    // last slot of the grid
+  assert.equal(freeRun(slots,-1),0);
+});
+test('durationOptions keeps odd existing durations and labels read well',()=>{
+  assert.deepEqual(durationOptions(),[30,45,60,90,120]);
+  assert.deepEqual(durationOptions(60),[30,45,60,90,120]);
+  assert.deepEqual(durationOptions(75),[30,45,60,75,90,120]);
+  assert.deepEqual([30,45,60,75,90,120,150].map(durationLabel),['30m','45m','1h','1h 15m','1.5h','2h','2.5h']);
+});
