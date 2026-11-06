@@ -4,13 +4,13 @@ A mobile-first interview tracker for candidates and administrators. Candidates r
 
 ## Run locally
 
-Requires Node.js 24 or later. No package installation or build step is needed.
+Requires Node.js 24 or later. Run `npm.cmd install` once; there is no build step.
 
 ```powershell
 npm.cmd run demo
 ```
 
-Open **http://localhost:4317**. Select **Explore candidate view**, **Admin view**, or **Approval screen**. Use **Switch demo account** to change roles. Demo mode binds only to loopback, uses fictional accounts, and stores data separately in `data/demo.sqlite`. It is forbidden when `NODE_ENV=production`.
+Open **http://localhost:4317**. Select **Explore candidate view**, **Admin view**, or **Approval screen**. Use **Switch demo account** to change roles. Demo mode binds only to loopback, uses fictional accounts, and stores data separately in `data/demo-pg`. It is forbidden when `NODE_ENV=production`.
 
 The candidate dashboard, shared availability, interview creation/editing, cancellation, deletion, approvals, blocking, capacity controls, history, and restoration all use the real local API and database. Demo login is the only authentication shortcut and is absent from normal mode.
 
@@ -20,7 +20,7 @@ The candidate dashboard, shared availability, interview creation/editing, cancel
 2. In your Google Cloud project, configure the OAuth consent screen and create an OAuth client of type **Web application**.
 3. Set its authorized redirect URI to `http://localhost:4317/auth/google/callback` for local use, or `https://YOUR_DOMAIN/auth/google/callback` for production.
 4. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_ORIGIN`, and `ADMIN_EMAILS` in `.env` or the host's secret settings. `ADMIN_EMAILS` is a comma-separated list of verified Google email addresses that should become admins on first sign-in.
-5. Run `npm.cmd start`. Normal mode uses `data/orbit.sqlite` and never enables demo login.
+5. Run `npm.cmd start`. Normal mode uses the database described under **Database** and never enables demo login.
 
 Do not put passwords or OAuth secrets in chat, source files, URLs, or client-side JavaScript. The client secret stays on the server. If Google consent is in testing mode, add your intended users as test users in Google Cloud. For wider access, complete Google's applicable publishing requirements.
 
@@ -42,7 +42,7 @@ The server supports `AUTH_PROVIDER=supabase` using Google's OAuth provider throu
 
 Supabase verifies identity via its user endpoint. Google provider identity links existing Orbit accounts without matching by email, preserving entries and approvals. User-editable metadata never grants roles. Orbit issues its own 24-hour HttpOnly session; Supabase access and refresh tokens are not exposed to the browser or persisted. Logout revokes the Orbit session. Blocking/removing accounts in **Orbit's admin panel** immediately revokes app access; changing a user only in Supabase does not revoke an existing Orbit session.
 
-Protected data routes remain server-enforced: anonymous requests get 401, pending/blocked candidates cannot access interview data, and admin endpoints require an approved admin. The HTML shell is public and contains no private records. This integrates authentication only: interviews, roles, audit history and app sessions still use SQLite. Cloud database migration is a separate unfinished step. No Supabase tables or RLS policies are created by this integration.
+Protected data routes remain server-enforced: anonymous requests get 401, pending/blocked candidates cannot access interview data, and admin endpoints require an approved admin. The HTML shell is public and contains no private records. Supabase Auth handles sign-in only. Interviews, roles, audit history and app sessions live in the PostgreSQL database described under **Database**, in tables the app creates itself (not in Supabase Auth's tables).
 
 References: [Google provider setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
 
@@ -52,7 +52,7 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Start and end times use 15-minute increments; the form accepts same-day intervals of up to 12 hours.
 - Adjacent intervals are permitted: 10:00–11:00 does not conflict with 11:00–11:30.
 - Any overlap counts toward the global capacity. Each candidate can have only one scheduled interview at a time even when global capacity is higher.
-- All checks and mutations run inside SQLite `BEGIN IMMEDIATE` transactions. Interval sweep counting measures maximum simultaneous use, rather than the total number of intersecting entries.
+- All checks and mutations run inside PostgreSQL transactions that take an advisory lock, so concurrent bookings are serialised. Interval sweep counting measures maximum simultaneous use, rather than the total number of intersecting entries.
 - Rescheduling is atomic; a rejected change leaves the original entry intact. Revision checks prevent stale edits from overwriting newer changes.
 - Cancellation or removal frees capacity. Removal is recoverable by admins; restoration rechecks capacity and candidate approval.
 - Lowering capacity preserves existing interviews and displays a conflict warning.
@@ -60,38 +60,31 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Candidates see only their own entries. Shared availability exposes start/end intervals without names, companies, notes, or IDs.
 - Rescheduling is recorded in the activity history; current interview statuses are Scheduled, Completed, and Cancelled.
 
+## Database
+
+Orbit uses PostgreSQL. The schema is in `db/schema.sql` and is applied automatically (idempotently) at startup. It enables Row Level Security with no policies on every table, so Supabase's public API cannot read them; only the server's direct connection can.
+
+- **Production:** set `DATABASE_URL` to a PostgreSQL connection string, for example Supabase > Connect > Session pooler. Production refuses to start without it. The string contains the database password: keep it in the host's secret settings, never in the repo or chat.
+- **Local development and demo:** leave `DATABASE_URL` empty. A file-based local Postgres (PGlite, a dev dependency) stores data under `data/`.
+- **Tests:** run against in-memory PGlite. The real `pg` connection path is exercised only against a real server, so run a login and booking smoke test after the first deploy.
+
+Back up with your database provider's tools. Backups and audit history contain personal information and need restricted access and an appropriate retention policy.
+
 ## Hosting
 
-This is a persistent Node server, not a static website. Deploy on a host with Node 24+, HTTPS, and a persistent local disk. It is not compatible as-is with static hosting, Cloudflare Workers, or ephemeral serverless filesystems.
+This is a persistent Node server, not a static website, so serverless platforms such as Vercel are not suitable as-is. Deploy on a host that runs a long-lived Node 24+ process behind HTTPS. Use a single instance.
 
-Set:
+### Render (free web service) with Supabase Postgres
 
-```text
-NODE_ENV=production
-HOST=0.0.0.0
-PORT=4317
-APP_ORIGIN=https://YOUR_DOMAIN
-DATA_DIR=/persistent/orbit-data
-GOOGLE_CLIENT_ID=...
-GOOGLE_CLIENT_SECRET=...
-ADMIN_EMAILS=...
-```
+`render.yaml` defines the service. A free Render service sleeps after a period of inactivity and wakes slowly on the next request; a free Supabase project pauses after a week of inactivity. Check both providers' current limits.
 
-### Railway
+1. Create the Supabase Postgres connection string (Session pooler) and keep it private.
+2. In Render, create a Blueprint or Web Service from this GitHub repo.
+3. Set the secret variables in the Render dashboard: `DATABASE_URL`, `ADMIN_EMAILS`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_ORIGIN` (the exact `https://` service URL, no trailing slash). Render supplies `PORT`.
+4. In Supabase Auth URL Configuration, set Site URL to that origin and allow `https://YOUR_DOMAIN/auth/supabase/callback**`.
+5. Sign in as the admin and run the verification checklist below.
 
-`railway.json` sets the start command (`node server.mjs`) and a health check on `/api/me`. In Railway:
-
-1. Create a project from this GitHub repo, and keep it at **one replica**.
-2. Attach a **Volume** mounted at `/data`, and set `DATA_DIR=/data`.
-3. Add the variables above in the service's Variables tab (never in the repo). Also set `AUTH_PROVIDER=supabase`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`. Railway supplies `PORT`; set `HOST=0.0.0.0`.
-4. Generate a domain under Settings > Networking, set `APP_ORIGIN` to that exact `https://` origin, then redeploy.
-5. In Supabase Auth URL Configuration, set Site URL to the origin and allow `https://YOUR_DOMAIN/auth/supabase/callback**`.
-
-Behind a proxy, the per-IP rate limit (300 requests/minute) sees the proxy address, so it is effectively shared by all users.
-
-Use `node server.mjs` behind the host's HTTPS proxy. `APP_ORIGIN` must exactly match the browser's scheme and hostname, without a trailing slash. Cookies are Secure when the origin uses HTTPS. Keep the database on local persistent storage; do not deploy independent replicas with separate databases. This first version targets a small organisation on one server.
-
-Back up the database regularly using a SQLite-aware backup or a filesystem snapshot while the server is stopped. A live WAL database must not be backed up by copying only its main `.sqlite` file. Backups and audit history contain personal information and need restricted access and an appropriate retention policy.
+Behind a proxy, the per-IP rate limit (300 requests/minute) sees the proxy address, so it is effectively shared by all users. Cookies are Secure when the origin uses HTTPS.
 
 ## Verification
 
@@ -110,12 +103,13 @@ Browser verification checklist:
 - Check keyboard focus, native dialog focus trapping, date/time controls, scrolling with the mobile keyboard open, and reduced-motion settings.
 - Run a real Google login round trip on the deployment domain.
 
-At initial delivery, all 15 server tests passed. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
+The automated suite (19 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
 
 ## Files
 
 - `server.mjs`: HTTP server, sessions, Google OAuth, API routing and local demo.
-- `lib/store.mjs`: schema, transactions, permissions, capacity rules and audit history.
+- `lib/store.mjs`: PostgreSQL access, transactions, permissions, capacity rules and audit history.
+- `db/schema.sql`: database schema and Row Level Security.
 - `public/`: dependency-free responsive interface, animations and manifest.
 - `tests/`: database and HTTP integration tests using Node's built-in test runner.
 

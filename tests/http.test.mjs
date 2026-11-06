@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { createApp } from '../server.mjs';
 
 test('HTTP authentication, CSRF, concurrent booking, privacy, revocation and logout',async t=>{
-  const origin='http://localhost:4317';const app=createApp({demo:true,filename:':memory:',origin});
+  const origin='http://localhost:4317';const app=await createApp({demo:true,filename:':memory:',origin});
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
-  t.after(async()=>{await new Promise(resolve=>app.server.close(resolve));app.store.db.close();});
+  t.after(async()=>{await new Promise(resolve=>app.server.close(resolve));await app.store.close();});
   const base=`http://127.0.0.1:${app.server.address().port}`;
   async function request(path,{method='GET',body,cookie,csrf,source=origin}={}){const r=await fetch(base+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(method==='GET'?{}:{Origin:source,'Content-Type':'application/json','X-CSRF-Token':csrf||''})},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});return {status:r.status,headers:r.headers,data:await r.json()};}
   async function login(persona){const r=await request('/api/demo-login',{method:'POST',body:{persona}});assert.equal(r.status,200);const cookie=r.headers.get('set-cookie').split(';')[0];const me=await request('/api/me',{cookie});return {cookie,csrf:me.data.csrf,user:me.data.user};}
@@ -28,8 +28,8 @@ test('HTTP authentication, CSRF, concurrent booking, privacy, revocation and log
   const page=await fetch(base);assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.match(await page.text(),/Orbit/);
 });
 test('normal server has no demo login and exposes no secrets or database',async t=>{
-  const app=createApp({demo:false,filename:':memory:'});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
-  t.after(async()=>{await new Promise(r=>app.server.close(r));app.store.db.close();});
+  const app=await createApp({demo:false,filename:':memory:'});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+  t.after(async()=>{await new Promise(r=>app.server.close(r));await app.store.close();});
   const base=`http://127.0.0.1:${app.server.address().port}`;
   const demo=await fetch(base+'/api/demo-login',{method:'POST',headers:{Origin:'http://localhost:4317','Content-Type':'application/json'},body:'{"persona":"admin"}'});assert.equal(demo.status,404);
   for(const path of ['/.env','/data/orbit.sqlite','/server.mjs'])assert.equal((await fetch(base+path)).status,404);

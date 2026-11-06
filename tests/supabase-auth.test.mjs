@@ -39,13 +39,13 @@ test('Supabase callback binds browser, prevents replay, preserves existing owner
   const oldEmails=process.env.ADMIN_EMAILS;
   process.env.ADMIN_EMAILS='admin@example.com';
   let calls=0;
-  const app=createApp({demo:false,filename:':memory:',authProvider:'supabase',supabaseUrl:config.url,supabaseKey:config.key,
+  const app=await createApp({demo:false,filename:':memory:',authProvider:'supabase',supabaseUrl:config.url,supabaseKey:config.key,
     authFetch:async url=>{calls++;return Response.json(url.includes('/token?')?{access_token:'private-token'}:googleUser);}});
   if(oldEmails===undefined)delete process.env.ADMIN_EMAILS;else process.env.ADMIN_EMAILS=oldEmails;
   await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
-  t.after(async()=>{await new Promise(r=>app.server.close(r));app.store.db.close();});
+  t.after(async()=>{await new Promise(r=>app.server.close(r));await app.store.close();});
   const base=`http://127.0.0.1:${app.server.address().port}`;
-  const existing=app.store.login({sub:'google-stable-id',email:'candidate@example.com',name:'Candidate'});
+  const existing=await app.store.login({sub:'google-stable-id',email:'candidate@example.com',name:'Candidate'});
   async function begin(){
     const r=await fetch(base+'/auth/google',{redirect:'manual'});
     assert.equal(r.status,302);
@@ -64,12 +64,12 @@ test('Supabase callback binds browser, prevents replay, preserves existing owner
   const me=await (await fetch(base+'/api/me',{headers:{Cookie:cookie}})).json();
   assert.equal(me.user.id,existing.id);assert.equal(me.user.role,'candidate');assert.equal(me.user.status,'pending');
   assert.equal((await fetch(base+'/api/interviews',{headers:{Cookie:cookie}})).status,403);
-  const admin=app.store.login({sub:'admin-google',email:'admin@example.com'},['admin@example.com']);
-  app.store.changeUser(admin,existing.id,{status:'approved'});
+  const admin=await app.store.login({sub:'admin-google',email:'admin@example.com'},['admin@example.com']);
+  await app.store.changeUser(admin,existing.id,{status:'approved'});
   assert.equal((await fetch(base+'/api/interviews',{headers:{Cookie:cookie}})).status,200);
   assert.equal((await fetch(base+'/api/admin',{headers:{Cookie:cookie}})).status,403);
   const replay=await fetch(base+good.path,{headers:{Cookie:good.cookie},redirect:'manual'});
   assert.match(replay.headers.get('location'),/authError/);assert.equal(calls,2);
-  app.store.changeUser(admin,existing.id,{status:'blocked'});
+  await app.store.changeUser(admin,existing.id,{status:'blocked'});
   assert.equal((await fetch(base+'/api/interviews',{headers:{Cookie:cookie}})).status,401);
 });

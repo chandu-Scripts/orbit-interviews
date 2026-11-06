@@ -11,15 +11,17 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const token=()=>randomBytes(32).toString('base64url');
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split('=')).filter(x=>x.length===2));
 
-export function createApp(options={}) {
+export async function createApp(options={}) {
   const demo=options.demo??process.argv.includes('--demo');
   const origin=options.origin||process.env.APP_ORIGIN||'http://localhost:4317';
   const production=process.env.NODE_ENV==='production';
   fail(demo && production,'Demo mode is forbidden in production.');
   fail(production && !origin.startsWith('https://'),'Production requires an HTTPS APP_ORIGIN.');
   const dir=process.env.DATA_DIR||resolve(root,'data');
-  if(!options.filename) mkdirSync(dir,{recursive:true});
-  const store=createStore(options.filename||resolve(dir,demo?'demo.sqlite':'orbit.sqlite'));
+  const databaseUrl=demo?'':(process.env.DATABASE_URL||'');
+  fail(production && !options.filename && !databaseUrl,'Production requires DATABASE_URL (a PostgreSQL connection string).');
+  if(!options.filename && !databaseUrl) mkdirSync(dir,{recursive:true});
+  const store=await createStore(options.filename||databaseUrl||resolve(dir,demo?'demo-pg':'orbit-pg'));
   const oauthStates=new Map(), rates=new Map();
   const adminEmails=(process.env.ADMIN_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   const authProvider=options.authProvider||process.env.AUTH_PROVIDER||'google';
@@ -28,23 +30,23 @@ export function createApp(options={}) {
   const configured=Boolean(adminEmails.length&&(supabase||(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET)));
   const secure=new URL(origin).protocol==='https:'?'; Secure':'';
   function cookie(name,value,maxAge) {return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;}
-  function session(res,u) {
-    const t=token(); store.run('DELETE FROM sessions WHERE expires<?',Date.now());
-    store.run('INSERT INTO sessions VALUES(?,?,?,?)',hash(t),u.id,token(),Date.now()+86400000);
+  async function session(res,u) {
+    const t=token(); await store.run('DELETE FROM sessions WHERE expires<?',Date.now());
+    await store.run('INSERT INTO sessions VALUES(?,?,?,?)',hash(t),u.id,token(),Date.now()+86400000);
     res.setHeader('Set-Cookie',cookie('orbit_session',t,86400));
   }
   const demoUsers={};
   if(demo) {
     for(const [key,name,email] of [['admin','Alex Morgan','admin@orbit.example'],['candidate','Riya Sharma','riya@orbit.example'],['other','Arjun Patel','arjun@orbit.example'],['pending','Meera Kapoor','meera@orbit.example']]) {
-      const u=store.login({sub:`demo-${key}`,email,name},key==='admin'?[email]:[]);
-      if(key!=='pending' && u.status==='pending')store.run("UPDATE users SET status='approved' WHERE id=?",u.id);
+      const u=await store.login({sub:`demo-${key}`,email,name},key==='admin'?[email]:[]);
+      if(key!=='pending' && u.status==='pending')await store.run("UPDATE users SET status='approved' WHERE id=?",u.id);
       demoUsers[key]=u.id;
     }
-    if(!store.one('SELECT id FROM interviews LIMIT 1')) {
+    if(!(await store.one('SELECT id FROM interviews LIMIT 1'))) {
       const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
       for(const [company,round,time,uid] of [['Linear','Product & technical','10:00',demoUsers.candidate],['Razorpay','Technical round 2','14:00',demoUsers.candidate],['Notion','Culture & collaboration','11:30',demoUsers.other]]) {
         const start=Date.parse(`${day}T${time}:00+05:30`);
-        store.save(store.user(demoUsers.admin),{company,round,start,end:start+3600000,user_id:uid,status:'scheduled',notes:'Demo interview. Replace with your own schedule.'});
+        await store.save(await store.user(demoUsers.admin),{company,round,start,end:start+3600000,user_id:uid,status:'scheduled',notes:'Demo interview. Replace with your own schedule.'});
       }
     }
   }
@@ -59,8 +61,8 @@ export function createApp(options={}) {
     try {
       const url=new URL(req.url,origin), path=url.pathname, method=req.method;
       const c=cookies(req), key=hash(c.orbit_session||'');
-      const sess=store.one('SELECT * FROM sessions WHERE token=? AND expires>?',key,Date.now());
-      const actor=sess?store.user(sess.user_id):null;
+      const sess=await store.one('SELECT * FROM sessions WHERE token=? AND expires>?',key,Date.now());
+      const actor=sess?await store.user(sess.user_id):null;
       if(path.startsWith('/api')||path.startsWith('/auth')) {
         const ip=req.socket.remoteAddress, now=Date.now();
         if(rates.size>10000)for(const [k,v] of rates)if(now-v.at>60000)rates.delete(k);
@@ -71,14 +73,14 @@ export function createApp(options={}) {
         if(path!=='/api/demo-login') fail(!sess||req.headers['x-csrf-token']!==sess.csrf,'Session expired. Refresh and sign in again.',403);
         fail(!(req.headers['content-type']||'').startsWith('application/json'),'JSON request required.',415);
       }
-      if(path==='/api/me'&&method==='GET')return json(res,200,{user:actor,csrf:sess?.csrf,demo,googleReady:configured,capacity:actor?.status==='approved'?store.capacity():null});
+      if(path==='/api/me'&&method==='GET')return json(res,200,{user:actor,csrf:sess?.csrf,demo,googleReady:configured,capacity:actor?.status==='approved'?await store.capacity():null});
       if(path==='/api/demo-login'&&method==='POST') {
         fail(!demo||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress),'Not found.',404);
         const input=await body(req),id=demoUsers[input.persona];fail(!id,'Unknown demo account.');
-        if(sess)store.run('DELETE FROM sessions WHERE token=?',key);
-        session(res,store.user(id));return json(res,200,{ok:true});
+        if(sess)await store.run('DELETE FROM sessions WHERE token=?',key);
+        await session(res,await store.user(id));return json(res,200,{ok:true});
       }
-      if(path==='/api/logout'&&method==='POST'){store.run('DELETE FROM sessions WHERE token=?',key);res.setHeader('Set-Cookie',cookie('orbit_session','',0));return json(res,200,{ok:true});}
+      if(path==='/api/logout'&&method==='POST'){await store.run('DELETE FROM sessions WHERE token=?',key);res.setHeader('Set-Cookie',cookie('orbit_session','',0));return json(res,200,{ok:true});}
       if(path==='/auth/google'&&method==='GET') {
         fail(!configured,'Google sign-in needs server configuration.',503);
         const state=token(),bind=token(),verifier=token();
@@ -99,8 +101,8 @@ export function createApp(options={}) {
         fail(!response.ok,'Google sign-in could not be completed.',502);const data=await response.json();fail(!data.access_token,'Google sign-in could not be completed.',502);
         const profileRes=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${data.access_token}`},signal:AbortSignal.timeout(15000)});
         fail(!profileRes.ok,'Google profile could not be verified.',502);const profile=await profileRes.json();fail(profile.email_verified!==true||!profile.sub||!profile.email,'A verified Google email is required.',403);
-        const u=store.login(profile,adminEmails);fail(['blocked','rejected','removed'].includes(u.status),'Your account is unavailable. Please contact the admin.',403);
-        if(sess)store.run('DELETE FROM sessions WHERE token=?',key);session(res,u);return redirect(res,'/');
+        const u=await store.login(profile,adminEmails);fail(['blocked','rejected','removed'].includes(u.status),'Your account is unavailable. Please contact the admin.',403);
+        if(sess)await store.run('DELETE FROM sessions WHERE token=?',key);await session(res,u);return redirect(res,'/');
       }
       if(path==='/auth/supabase/callback'&&method==='GET') {
         fail(!supabase,'Supabase sign-in is not enabled.',404);
@@ -108,23 +110,23 @@ export function createApp(options={}) {
         fail(!record||record.expires<Date.now()||record.bind!==hash(c.orbit_oauth||''),'Sign-in expired. Please try again.');
         fail(!url.searchParams.get('code')||url.searchParams.has('error'),'Google sign-in was cancelled.');
         const profile=await supabase.exchange(url.searchParams.get('code'),record.verifier);
-        const u=store.login(profile,adminEmails);
+        const u=await store.login(profile,adminEmails);
         fail(['blocked','rejected','removed'].includes(u.status),'Your account is unavailable. Please contact the admin.',403);
-        if(sess)store.run('DELETE FROM sessions WHERE token=?',key);
-        session(res,u);
+        if(sess)await store.run('DELETE FROM sessions WHERE token=?',key);
+        await session(res,u);
         res.appendHeader('Set-Cookie',cookie('orbit_oauth','',0));
         return redirect(res,'/');
       }
       if(path.startsWith('/api/')) {
         fail(!actor,'Please sign in.',401);store.approved(actor);
-        if(path==='/api/interviews'&&method==='GET')return json(res,200,{interviews:store.list(actor),capacity:store.capacity()});
-        if(path==='/api/availability'&&method==='GET')return json(res,200,{intervals:store.availability(actor,Number(url.searchParams.get('start')),Number(url.searchParams.get('end'))),capacity:store.capacity()});
-        if(path==='/api/interviews'&&method==='POST')return json(res,201,store.save(actor,await body(req)));
+        if(path==='/api/interviews'&&method==='GET')return json(res,200,{interviews:await store.list(actor),capacity:await store.capacity()});
+        if(path==='/api/availability'&&method==='GET')return json(res,200,{intervals:await store.availability(actor,Number(url.searchParams.get('start')),Number(url.searchParams.get('end'))),capacity:await store.capacity()});
+        if(path==='/api/interviews'&&method==='POST')return json(res,201,await store.save(actor,await body(req)));
         const match=path.match(/^\/api\/interviews\/([\w-]+)(\/restore)?$/);
-        if(match){if(method==='PUT'&&!match[2])return json(res,200,store.save(actor,await body(req),match[1]));if(method==='DELETE'&&!match[2]){const input=await body(req);store.remove(actor,match[1],input.revision);return json(res,200,{ok:true});}if(method==='POST'&&match[2]){store.restore(actor,match[1]);return json(res,200,{ok:true});}}
-        if(path==='/api/admin'&&method==='GET')return json(res,200,store.adminData(actor));
-        if(path==='/api/admin/capacity'&&method==='PUT')return json(res,200,store.changeCapacity(actor,(await body(req)).capacity));
-        const um=path.match(/^\/api\/admin\/users\/([\w-]+)$/);if(um&&method==='PUT')return json(res,200,store.changeUser(actor,um[1],await body(req)));
+        if(match){if(method==='PUT'&&!match[2])return json(res,200,await store.save(actor,await body(req),match[1]));if(method==='DELETE'&&!match[2]){const input=await body(req);await store.remove(actor,match[1],input.revision);return json(res,200,{ok:true});}if(method==='POST'&&match[2]){await store.restore(actor,match[1]);return json(res,200,{ok:true});}}
+        if(path==='/api/admin'&&method==='GET')return json(res,200,await store.adminData(actor));
+        if(path==='/api/admin/capacity'&&method==='PUT')return json(res,200,await store.changeCapacity(actor,(await body(req)).capacity));
+        const um=path.match(/^\/api\/admin\/users\/([\w-]+)$/);if(um&&method==='PUT')return json(res,200,await store.changeUser(actor,um[1],await body(req)));
         throw new AppError('Not found.',404);
       }
       const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
@@ -134,7 +136,7 @@ export function createApp(options={}) {
   return {server,store,demoUsers};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  const app=createApp();const demo=process.argv.includes('--demo');
+  const app=await createApp();const demo=process.argv.includes('--demo');
   const host=demo?'127.0.0.1':(process.env.HOST||'127.0.0.1');
   app.server.listen(Number(process.env.PORT||4317),host,()=>console.log(`Orbit ${demo?'LOCAL DEMO':'server'}: ${process.env.APP_ORIGIN||'http://localhost:4317'}`));
 }
