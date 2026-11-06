@@ -7,7 +7,7 @@ async function fixture(t) {
   const admin=await s.login({sub:'admin',email:'admin@example.test',name:'Admin'},['admin@example.test']);
   const users=[];
   for(const x of ['a','b','c']){const u=await s.login({sub:x,email:`${x}@example.test`,name:x});users.push(await s.changeUser(admin,u.id,{status:'approved'}));}
-  const start=Math.ceil((Date.now()+86400000)/900000)*900000;
+  const start=Math.ceil((Date.now()+86400000)/1800000)*1800000;
   const booking=(u,offset=0,duration=60)=>({user_id:u.id,company:'Company',round:'Technical',start:start+offset*60000,end:start+(offset+duration)*60000,status:'scheduled'});
   return {s,admin,users,start,booking};
 }
@@ -70,4 +70,12 @@ test('concurrent bookings never exceed capacity',async t=>{
   const {s,users:[a,b,c],booking}=await fixture(t);
   const results=await Promise.allSettled([s.save(a,booking(a)),s.save(b,booking(b)),s.save(c,booking(c))]);
   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+});
+test('a 45-minute booking blocks its whole 30-minute slots (11:00-11:45 blocks until 12:00)',async t=>{
+  const {s,admin,users:[a,b],booking,start}=await fixture(t);await s.save(admin,booking(a,0,45));
+  await assert.rejects(()=>s.save(admin,booking(b,45,15)),/slot is full/);
+  await assert.rejects(()=>s.save(admin,booking(b,30,30)),/slot is full/);
+  await assert.doesNotReject(()=>s.save(admin,booking(b,60,30)));
+  const rows=await s.availability(b,start,start+86400000);
+  assert.deepEqual(rows.map(r=>[r.start-start,r.end-start]).sort((x,y)=>x[0]-y[0]),[[0,3600000],[3600000,5400000]]);
 });
