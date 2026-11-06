@@ -39,3 +39,54 @@ dialog{border:none;border-radius:24px;padding:0;width:min(540px,calc(100% - 32px
 .account-actions{display:flex;flex-wrap:wrap;gap:10px}
 .link-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:11px;font-size:12px;font-weight:600;text-decoration:none;color:inherit;flex:1}
 .account-body .danger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:11px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+
+/* ---- Check slots: mobile glass window ---- */
+.heading-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.check-slots-button{display:none}
+@media(max-width:720px){
+.check-slots-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:43px;padding:11px 15px;border-radius:12px;border:1px solid #dcdff0;background:#fff;color:#4a3f9f;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.check-slots-button .icon{width:16px;height:16px}
+}
+.icon.flip-x{transform:scaleX(-1)}
+#slot-window{width:min(360px,calc(100vw - 32px));max-width:none;height:min(540px,80dvh);max-height:none;margin:auto;padding:0;overflow:visible;border:1px solid #ffffffa6;border-radius:28px;background:#ffffff94;-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:0 24px 70px #1f2a6038,inset 0 1px 0 #ffffffcc;color:var(--ink)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#slot-window{background:#fffffff2}}
+#slot-window::backdrop{background:#1d224f40;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.glass-scene{width:100%;height:100%;perspective:1400px}
+.glass-flip{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.3,.8,.3,1)}
+.glass-flip.flipped{transform:rotateY(180deg)}
+.glass-face{position:absolute;inset:0;display:flex;flex-direction:column;padding:20px 18px 18px;border-radius:28px;overflow:hidden;box-sizing:border-box;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.glass-back{transform:rotateY(180deg)}
+.glass-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.glass-head h2,.glass-back>h2{margin:0;font-size:17px;letter-spacing:-.3px;outline:none}
+.glass-back>h2{font-size:19px;margin-bottom:12px}
+.glass-icon-btn{flex:0 0 auto;display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:#ffffff8c;color:#4a4f73;cursor:pointer;box-shadow:inset 0 0 0 1px #ffffffb3}
+.glass-icon-btn:disabled{opacity:.35;cursor:default}
+.glass-icon-btn .icon{width:16px;height:16px}
+.glass-change{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 9px;border:0;border-radius:17px;background:#ffffff8c;color:#4a3f9f;font:inherit;font-size:12px;font-weight:600;cursor:pointer;box-shadow:inset 0 0 0 1px #ffffffb3}
+.glass-change .icon{width:15px;height:15px}
+.glass-month{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.glass-month strong{font-size:15px}
+.glass-weekdays,.glass-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.glass-weekdays span{text-align:center;font-size:10px;font-weight:650;color:#646b8f}
+.glass-days{margin-top:8px}
+.glass-day{aspect-ratio:1;display:grid;place-items:center;border:0;border-radius:50%;background:#ffffff73;color:#262b4d;font:inherit;font-size:13px;font-weight:550;cursor:pointer;box-shadow:inset 0 0 0 1px #ffffffa6}
+.glass-day.today{box-shadow:inset 0 0 0 1.5px #7054a0}
+.glass-day.selected{background:#5b4fd6;color:#fff;box-shadow:none}
+.glass-day:disabled{background:transparent;color:#a3a8c2;box-shadow:none;cursor:default}
+.glass-hint{margin:auto 0 0;padding-top:10px;font-size:11px;color:#646b8f;text-align:center}
+.glass-legend{display:flex;gap:14px;margin:0 0 12px;font-size:11px;color:#4f5578}
+.glass-legend span{display:inline-flex;align-items:center;gap:6px}
+.glass-legend i{width:9px;height:9px;border-radius:50%}
+.glass-legend .available i{background:#34c759}
+.glass-legend .booked i{background:#ff3b30}
+.glass-legend .past i{background:#b8bccf}
+.glass-slots{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);align-content:start;gap:8px;overflow-y:auto;padding:2px}
+.glass-slot{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;padding:9px 2px;border:1px solid;border-radius:14px;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.glass-slot span{font-size:12px;font-weight:650}
+.glass-slot small{font-size:9.5px;font-weight:600}
+.glass-slot.available{background:#34c7592e;border-color:#34c75970;color:#14602a}
+.glass-slot.available:active{transform:scale(.97)}
+.glass-slot.booked{background:#ff3b302b;border-color:#ff3b3060;color:#9c2018;cursor:not-allowed}
+.glass-slot.past{background:#9aa0b82b;border-color:#9aa0b845;color:#7a8099;cursor:not-allowed}
+.glass-state{margin:auto;text-align:center;font-size:13px;color:#4f5578;display:grid;gap:12px;justify-items:center}
+.glass-retry{min-height:40px;padding:0 18px;border:0;border-radius:12px;background:#5b4fd6;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}

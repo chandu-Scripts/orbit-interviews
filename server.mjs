@@ -138,7 +138,7 @@ export async function createApp(options={}) {
         const um=path.match(/^\/api\/admin\/users\/([\w-]+)$/);if(um&&method==='PUT')return json(res,200,await store.changeUser(actor,um[1],await body(req)));
         throw new AppError('Not found.',404);
       }
-      const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
+      const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/slots.js':['public/slots.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
       fail(method!=='GET'&&method!=='HEAD','Not found.',404);const asset=assets[path];fail(!asset,'Not found.',404);res.writeHead(200,{'Content-Type':`${asset[1]}; charset=utf-8`});res.end(method==='HEAD'?undefined:readFileSync(resolve(root,asset[0])));
     }catch(e){const status=e.status||500;if(status===500)console.error('Request failed:',e.name);if(req.url.startsWith('/auth/'))return redirect(res,`/?authError=${encodeURIComponent(e.status?e.message:'Sign-in is temporarily unavailable. Please try again.')}`);json(res,status,{error:e.status?e.message:'Something went wrong. Please try again.'});}
   });

@@ -61,3 +61,10 @@ test('profile endpoints: auth, CSRF, rename, summary, safe CSV/JSON export, revo
   const revoke=await raw('/api/me/sessions/revoke',{...a,method:'POST',body:{}});assert.equal(revoke.status,200);
   assert.equal((await raw('/api/interviews',a)).status,401);assert.equal((await raw('/api/interviews',other)).status,200);
 });
+test('slots helper module is served as JavaScript and no unlisted files are exposed',async t=>{
+  const app=await createApp({demo:false,filename:':memory:'});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+  t.after(async()=>{await new Promise(r=>app.server.close(r));await app.store.close();});
+  const base=`http://127.0.0.1:${app.server.address().port}`;
+  const slots=await fetch(base+'/slots.js');assert.equal(slots.status,200);assert.match(slots.headers.get('content-type'),/javascript/);assert.match(await slots.text(),/export function monthGrid/);
+  for(const path of ['/slots.test.mjs','/public/slots.js','/tests/slots.test.mjs'])assert.equal((await fetch(base+path)).status,404);
+});

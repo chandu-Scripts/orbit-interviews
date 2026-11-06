@@ -1,0 +1,40 @@
+// Pure helpers shared by the browser UI and the tests (no DOM access).
+export const SLOT_MS = 1800000;       // 30-minute slots
+export const FIRST_SLOT_MIN = 8 * 60; // first slot starts at 08:00 IST
+export const SLOT_COUNT = 24;         // 08:00 to 20:00
+
+// Maximum number of simultaneous intervals inside [start, end).
+export function peakIn(intervals, start, end) {
+  const events = intervals.filter(x => x.start < end && x.end > start)
+    .flatMap(x => [[Math.max(x.start, start), 1], [Math.min(x.end, end), -1]])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let n = 0, max = 0;
+  for (const [, d] of events) { n += d; max = Math.max(n, max); }
+  return max;
+}
+
+// 'past' wins over 'booked': a past slot can no longer be booked either way.
+export function slotState(start, intervals, capacity, now) {
+  if (start < now) return 'past';
+  return peakIn(intervals, start, start + SLOT_MS) >= capacity ? 'booked' : 'available';
+}
+
+export const dayStart = day => Date.parse(`${day}T00:00:00+05:30`);
+
+export function daySlots(day, intervals, capacity, now) {
+  const base = dayStart(day);
+  return Array.from({ length: SLOT_COUNT }, (_, i) => {
+    const start = base + (FIRST_SLOT_MIN + i * 30) * 60000;
+    return { start, state: slotState(start, intervals, capacity, now) };
+  });
+}
+
+// Monday-first weeks for a month (month is 1-12). Cells are 'YYYY-MM-DD' strings or null padding.
+export function monthGrid(year, month) {
+  const lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = n => String(n).padStart(2, '0');
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${year}-${pad(month)}-${pad(i + 1)}`)];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+}

@@ -57,6 +57,7 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Rescheduling is atomic; a rejected change leaves the original entry intact. Revision checks prevent stale edits from overwriting newer changes.
 - Cancellation or removal frees capacity. Removal is recoverable by admins; restoration rechecks capacity and candidate approval.
 - Lowering capacity preserves existing interviews and displays a conflict warning.
+- On mobile, **Check slots** (next to Add interview, for candidates and admins) opens a frosted-glass window: pick a date on the calendar and the window flips to that day's 30-minute slots (green available, red booked, grey past). Tapping a green slot opens the booking form with that time prefilled. It uses the same availability data as the inline slot grid, which is unchanged.
 - Blocking prevents access but preserves interviews. Removing a candidate revokes access and soft-deletes their entries. Reapproving a removed candidate does not automatically restore interviews.
 - Candidates see only their own entries. Shared availability exposes start/end intervals without names, companies, notes, or IDs.
 - Rescheduling is recorded in the activity history; current interview statuses are Scheduled, Completed, and Cancelled.
@@ -115,7 +116,7 @@ Browser verification checklist:
 - Check keyboard focus, native dialog focus trapping, date/time controls, scrolling with the mobile keyboard open, and reduced-motion settings.
 - Run a real Google login round trip on the deployment domain.
 
-The automated suite (26 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
+The automated suite (32 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
 
 ## Files
 
