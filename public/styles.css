@@ -240,3 +240,21 @@ dialog::backdrop{background:#2a2f6a38;-webkit-backdrop-filter:blur(8px);backdrop
 #slot-window.kbd{margin:0 auto;top:calc(var(--vv-top,0px) + 8px);bottom:auto;height:calc(var(--vv-h,100dvh) - 16px);max-height:none}
 .glass-fields,.glass-slots,.dlg-scroll,dialog{overscroll-behavior:contain}
 html{scrollbar-gutter:stable}
+
+/* ---- calmer chrome: no moving light on the header, sidebar or summary tiles ---- */
+.sidebar::after,.topbar::after,.stats article::after{content:none;animation:none}
+
+/* ---- profile menu: strong frosted glass in the top layer, with the blue rim ---- */
+.profile-menu[popover]{position:fixed;inset:auto;top:var(--menu-top,72px);right:var(--menu-right,12px);left:auto;bottom:auto;margin:0;overflow:visible;color:var(--ink)}
+.profile-menu{background:linear-gradient(135deg,#ffffffe8,#f2f1ffd0);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:0 22px 60px #2a329040,inset 0 1px 0 #fffffff0}
+@supports not selector(:popover-open){.profile-menu{display:none}.profile-menu.open{display:block}}
+
+/* ---- schedule: smooth day/week changes ---- */
+@keyframes day-in{from{opacity:0}to{opacity:1}}
+.day-interviews>*{animation:day-in .22s ease-out}
+#slots.loading{opacity:.55}
+#slots{transition:opacity .15s}
+.week-nav .day{transition:background .18s,color .18s,box-shadow .18s}
+
+/* ---- mobile: the Add interview window replaces the inline slot grid ---- */
+@media(max-width:720px){.availability-panel{display:none}}
