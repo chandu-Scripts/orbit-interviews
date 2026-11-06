@@ -77,6 +77,18 @@ GOOGLE_CLIENT_SECRET=...
 ADMIN_EMAILS=...
 ```
 
+### Railway
+
+`railway.json` sets the start command (`node server.mjs`) and a health check on `/api/me`. In Railway:
+
+1. Create a project from this GitHub repo, and keep it at **one replica**.
+2. Attach a **Volume** mounted at `/data`, and set `DATA_DIR=/data`.
+3. Add the variables above in the service's Variables tab (never in the repo). Also set `AUTH_PROVIDER=supabase`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`. Railway supplies `PORT`; set `HOST=0.0.0.0`.
+4. Generate a domain under Settings > Networking, set `APP_ORIGIN` to that exact `https://` origin, then redeploy.
+5. In Supabase Auth URL Configuration, set Site URL to the origin and allow `https://YOUR_DOMAIN/auth/supabase/callback**`.
+
+Behind a proxy, the per-IP rate limit (300 requests/minute) sees the proxy address, so it is effectively shared by all users.
+
 Use `node server.mjs` behind the host's HTTPS proxy. `APP_ORIGIN` must exactly match the browser's scheme and hostname, without a trailing slash. Cookies are Secure when the origin uses HTTPS. Keep the database on local persistent storage; do not deploy independent replicas with separate databases. This first version targets a small organisation on one server.
 
 Back up the database regularly using a SQLite-aware backup or a filesystem snapshot while the server is stopped. A live WAL database must not be backed up by copying only its main `.sqlite` file. Backups and audit history contain personal information and need restricted access and an appropriate retention policy.
