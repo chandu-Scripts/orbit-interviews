@@ -20,3 +20,22 @@ dialog{border:none;border-radius:24px;padding:0;width:min(540px,calc(100% - 32px
 .profile-menu-item{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:13px;color:#2a2f4a;cursor:pointer;text-align:left}
 .profile-menu-item:hover,.profile-menu-item:focus-visible{background:#f4f2fb}
 .profile-menu-item .icon{width:17px;height:17px}
+.profile-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:12px}
+.profile-open:focus-visible{outline:2px solid #7054a0;outline-offset:3px}
+.account-body{padding:12px 28px 28px;display:grid;gap:14px;min-width:min(420px,78vw)}
+.account-body h3{font-size:15px;margin:12px 0 0}
+.account-body .muted{margin:0;font-size:12px;line-height:1.6}
+.account-name{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.account-name>div{display:grid;gap:3px;min-width:0}
+.account-name strong{font-size:17px;overflow-wrap:anywhere}
+.account-name small{font-size:12px;color:#8589a0;overflow-wrap:anywhere}
+.account-name .secondary{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border-radius:11px;font:inherit;font-size:12px;cursor:pointer}
+.account-name .icon,.account-body .danger .icon{width:15px;height:15px}
+.account-badges{display:flex;flex-wrap:wrap;gap:8px}
+.account-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.account-stats article{display:grid;gap:2px;text-align:center;background:#f7f7fc;border:1px solid var(--line);border-radius:14px;padding:14px 6px}
+.account-stats strong{font-size:22px;font-weight:600;letter-spacing:-.8px}
+.account-stats span{font-size:11px;color:#8589a0}
+.account-actions{display:flex;flex-wrap:wrap;gap:10px}
+.link-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:11px;font-size:12px;font-weight:600;text-decoration:none;color:inherit;flex:1}
+.account-body .danger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:11px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}

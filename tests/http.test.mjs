@@ -35,3 +35,29 @@ test('normal server has no demo login and exposes no secrets or database',async 
   for(const path of ['/.env','/data/orbit.sqlite','/server.mjs'])assert.equal((await fetch(base+path)).status,404);
   const me=await (await fetch(base+'/api/me')).json();assert.equal(me.demo,false);assert.equal(me.user,null);
 });
+test('profile endpoints: auth, CSRF, rename, summary, safe CSV/JSON export, revoke all sessions',async t=>{
+  const origin='http://localhost:4317';const app=await createApp({demo:true,filename:':memory:',origin});
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  t.after(async()=>{await new Promise(resolve=>app.server.close(resolve));await app.store.close();});
+  const base=`http://127.0.0.1:${app.server.address().port}`;
+  async function raw(path,{method='GET',body,cookie,csrf,source=origin}={}){return fetch(base+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(method==='GET'?{}:{Origin:source,'Content-Type':'application/json','X-CSRF-Token':csrf||''})},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});}
+  async function login(persona){const r=await raw('/api/demo-login',{method:'POST',body:{persona}});const cookie=r.headers.get('set-cookie').split(';')[0];const me=await (await raw('/api/me',{cookie})).json();return {cookie,csrf:me.csrf,user:me.user};}
+  for(const p of ['/api/me/summary','/api/me/export'])assert.equal((await raw(p)).status,401);
+  const pending=await login('pending');assert.equal((await raw('/api/me/summary',pending)).status,403);
+  const a=await login('candidate');
+  assert.equal((await raw('/api/me/profile',{...a,method:'PUT',body:{name:'Hacked'},csrf:'bad'})).status,403);
+  assert.equal((await raw('/api/me/profile',{...a,method:'PUT',body:{name:'Hacked'},source:'https://evil.example'})).status,403);
+  assert.equal((await raw('/api/me/profile',{...a,method:'PUT',body:{name:''}})).status,400);
+  const renamed=await raw('/api/me/profile',{...a,method:'PUT',body:{name:'  Riya S  '}});assert.equal(renamed.status,200);assert.equal((await renamed.json()).user.name,'Riya S');
+  assert.equal((await (await raw('/api/me',a)).json()).user.name,'Riya S');
+  const start=Math.ceil((Date.now()+9*86400000)/1800000)*1800000;
+  assert.equal((await raw('/api/interviews',{...a,method:'POST',body:{company:'=EVIL()',round:'R1',start,end:start+3600000}})).status,201);
+  const sum=await (await raw('/api/me/summary',a)).json();assert.equal(sum.email,'riya@orbit.example');assert.ok(sum.upcoming>=1);
+  const csv=await raw('/api/me/export?format=csv',a);assert.equal(csv.status,200);assert.match(csv.headers.get('content-type'),/text\/csv/);assert.match(csv.headers.get('content-disposition'),/attachment; filename="orbit-my-data-.*\.csv"/);
+  const text=await csv.text();assert.ok(text.includes("'=EVIL()"));assert.ok(!text.includes('orbit.example'));
+  const json=await raw('/api/me/export?format=json',a);assert.match(json.headers.get('content-type'),/application\/json/);const doc=await json.json();assert.equal(doc.account.email,'riya@orbit.example');assert.ok(doc.interviews.every(i=>/\+05:30$/.test(i.start)));
+  const other=await login('other');assert.equal((await raw('/api/me/profile',{...other,method:'PUT',body:{name:'Arjun P'}})).status,200);
+  assert.equal((await raw('/api/me/sessions/revoke',{...a,method:'POST',body:{},csrf:'bad'})).status,403);
+  const revoke=await raw('/api/me/sessions/revoke',{...a,method:'POST',body:{}});assert.equal(revoke.status,200);
+  assert.equal((await raw('/api/interviews',a)).status,401);assert.equal((await raw('/api/interviews',other)).status,200);
+});

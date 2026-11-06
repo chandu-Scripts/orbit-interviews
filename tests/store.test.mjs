@@ -79,3 +79,28 @@ test('a 45-minute booking blocks its whole 30-minute slots (11:00-11:45 blocks u
   const rows=await s.availability(b,start,start+86400000);
   assert.deepEqual(rows.map(r=>[r.start-start,r.end-start]).sort((x,y)=>x[0]-y[0]),[[0,3600000],[3600000,5400000]]);
 });
+test('profile rename trims, validates, audits, and works for admins and candidates',async t=>{
+  const {s,admin,users:[a]}=await fixture(t);
+  assert.equal((await s.updateProfile(a,'  New Name  ')).name,'New Name');
+  assert.equal((await s.updateProfile(admin,'Boss')).name,'Boss');
+  for(const bad of ['','   ','x'.repeat(101),null])await assert.rejects(()=>s.updateProfile(a,bad),/up to 100/);
+  const pending=await s.login({sub:'p',email:'p@example.test',name:'P'});
+  await assert.rejects(()=>s.updateProfile(pending,'Nope'),/approval/);
+  assert.ok((await s.adminData(admin)).audit.some(x=>x.action==='profile updated'));
+});
+test('account summary and export contain only the actor\'s own, non-removed entries',async t=>{
+  const {s,admin,users:[a,b],booking}=await fixture(t);
+  const keep=await s.save(a,booking(a,0,30));const gone=await s.save(a,booking(a,60,30));await s.remove(a,gone.id,gone.revision);
+  await s.save(a,{...booking(a,120,30),status:'completed'});await s.save(b,booking(b,180,30));
+  const sum=await s.accountSummary(a);
+  assert.deepEqual([sum.upcoming,sum.completed,sum.cancelled],[1,1,0]);assert.equal(sum.email,'a@example.test');
+  const exp=await s.exportData(a);assert.equal(exp.interviews.length,2);assert.ok(exp.interviews.every(i=>i.company==='Company'));
+  assert.equal(Object.keys(exp.account).sort().join(),'created,email,name,role,status');
+  assert.equal((await s.accountSummary(admin)).upcoming,0);
+});
+test('revoking all sessions removes only that user\'s sessions',async t=>{
+  const {s,users:[a,b]}=await fixture(t);
+  for(const [tok,u] of [['t1',a],['t2',a],['t3',b]])await s.run('INSERT INTO sessions VALUES(?,?,?,?)',tok,u.id,'csrf',Date.now()+60000);
+  await s.revokeAllSessions(a);
+  assert.deepEqual((await s.all('SELECT token FROM sessions')).map(x=>x.token),['t3']);
+});

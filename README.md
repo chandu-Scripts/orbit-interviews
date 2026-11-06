@@ -61,6 +61,17 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Candidates see only their own entries. Shared availability exposes start/end intervals without names, companies, notes, or IDs.
 - Rescheduling is recorded in the activity history; current interview statuses are Scheduled, Completed, and Cancelled.
 
+## My account
+
+The profile menu (mobile avatar, or the sidebar profile on desktop) opens **My account**:
+
+- **Edit name:** `PUT /api/me/profile`. Candidates and admins can rename themselves (1-100 characters); the change is recorded in the activity history.
+- **Summary:** `GET /api/me/summary` returns role, status, member-since date and the account's own upcoming, completed and cancelled interview counts.
+- **Download my data:** `GET /api/me/export?format=csv|json` returns only the signed-in user's account details and their own interviews, with times in IST. CSV cells that start with `=`, `+`, `-` or `@` are prefixed with a quote to prevent spreadsheet formula injection.
+- **Sign out on all devices:** `POST /api/me/sessions/revoke` deletes every Orbit session for the user, including the current one.
+
+All four require an approved signed-in user; the write endpoints also require the usual origin and CSRF checks.
+
 ## Database
 
 Orbit uses PostgreSQL. The schema is in `db/schema.sql` and is applied automatically (idempotently) at startup. It enables Row Level Security with no policies on every table, so Supabase's public API cannot read them; only the server's direct connection can.
@@ -104,7 +115,7 @@ Browser verification checklist:
 - Check keyboard focus, native dialog focus trapping, date/time controls, scrolling with the mobile keyboard open, and reduced-motion settings.
 - Run a real Google login round trip on the deployment domain.
 
-The automated suite (19 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
+The automated suite (26 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
 
 ## Files
 

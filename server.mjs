@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { createStore, AppError, fail } from './lib/store.mjs';
 import { createSupabaseAuth } from './lib/supabase-auth.mjs';
+import { interviewsCsv, exportJson } from './lib/export.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -124,6 +125,14 @@ export async function createApp(options={}) {
         if(path==='/api/interviews'&&method==='POST')return json(res,201,await store.save(actor,await body(req)));
         const match=path.match(/^\/api\/interviews\/([\w-]+)(\/restore)?$/);
         if(match){if(method==='PUT'&&!match[2])return json(res,200,await store.save(actor,await body(req),match[1]));if(method==='DELETE'&&!match[2]){const input=await body(req);await store.remove(actor,match[1],input.revision);return json(res,200,{ok:true});}if(method==='POST'&&match[2]){await store.restore(actor,match[1]);return json(res,200,{ok:true});}}
+        if(path==='/api/me/profile'&&method==='PUT')return json(res,200,{user:await store.updateProfile(actor,(await body(req)).name)});
+        if(path==='/api/me/summary'&&method==='GET')return json(res,200,await store.accountSummary(actor));
+        if(path==='/api/me/export'&&method==='GET'){
+          const data=await store.exportData(actor),csv=url.searchParams.get('format')!=='json',stamp=new Date().toISOString().slice(0,10);
+          res.writeHead(200,{'Content-Type':csv?'text/csv; charset=utf-8':'application/json; charset=utf-8','Content-Disposition':`attachment; filename="orbit-my-data-${stamp}.${csv?'csv':'json'}"`});
+          return res.end(csv?interviewsCsv(data.interviews):exportJson(data));
+        }
+        if(path==='/api/me/sessions/revoke'&&method==='POST'){await store.revokeAllSessions(actor);res.setHeader('Set-Cookie',cookie('orbit_session','',0));return json(res,200,{ok:true});}
         if(path==='/api/admin'&&method==='GET')return json(res,200,await store.adminData(actor));
         if(path==='/api/admin/capacity'&&method==='PUT')return json(res,200,await store.changeCapacity(actor,(await body(req)).capacity));
         const um=path.match(/^\/api\/admin\/users\/([\w-]+)$/);if(um&&method==='PUT')return json(res,200,await store.changeUser(actor,um[1],await body(req)));
