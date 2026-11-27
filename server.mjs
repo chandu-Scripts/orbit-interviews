@@ -25,6 +25,8 @@ export async function createApp(options={}) {
   const store=await createStore(options.filename||databaseUrl||resolve(dir,demo?'demo-pg':'orbit-pg'));
   const oauthStates=new Map(), rates=new Map();
   const adminEmails=(process.env.ADMIN_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const waDigits=String(('adminWhatsapp' in options?options.adminWhatsapp:process.env.ADMIN_WHATSAPP)||'').replace(/\D/g,'');
+  const adminWhatsapp=(n=>n.length>=10&&n.length<=15?n:null)(waDigits.length===10?'91'+waDigits:waDigits);
   const authProvider=options.authProvider||process.env.AUTH_PROVIDER||'google';
   fail(!['google','supabase'].includes(authProvider),'Unknown AUTH_PROVIDER.');
   const supabase=authProvider==='supabase'?createSupabaseAuth({url:options.supabaseUrl||process.env.SUPABASE_URL,key:options.supabaseKey||process.env.SUPABASE_PUBLISHABLE_KEY,request:options.authFetch}):null;
@@ -54,10 +56,10 @@ export async function createApp(options={}) {
   async function body(req) {let text='';for await(const chunk of req){text+=chunk;fail(text.length>16384,'Request is too large.',413);}try{return JSON.parse(text||'{}');}catch{throw new AppError('Invalid JSON.');}}
   const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
   const redirect=(res,url)=>{res.writeHead(302,{Location:url});res.end();};
-  const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/slots.js':['public/slots.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
+  const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/slots.js':['public/slots.js','text/javascript'],'/notify.js':['public/notify.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
   const files=new Map(); // read once per process; the ETag lets browsers revalidate cheaply after a deploy
   const file=path=>{let f=files.get(path);if(!f){const body=readFileSync(resolve(root,assets[path][0]));f={body,etag:`"${createHash('sha256').update(body).digest('base64url')}"`};files.set(path,f);}return f;};
-  const me=async(actor,sess)=>({user:actor,csrf:sess?.csrf,demo,googleReady:configured,capacity:actor?.status==='approved'?await store.capacity():null});
+  const me=async(actor,sess)=>({user:actor,csrf:sess?.csrf,demo,googleReady:configured,capacity:actor?.status==='approved'?await store.capacity():null,adminWhatsapp:actor?.status==='approved'?adminWhatsapp:null});
   const server=http.createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");

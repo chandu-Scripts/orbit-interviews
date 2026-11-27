@@ -98,3 +98,25 @@ test('/api/bootstrap: me shape plus own interviews, admin payload only for admin
   assert.deepEqual(ab.admin,await get('/api/admin',ad));assert.deepEqual(ab.interviews,(await get('/api/interviews',ad)).interviews);assert.ok(ab.interviews.length>cb.interviews.length);
   const pb=await get('/api/bootstrap',await login('pending'));assert.equal(pb.user.status,'pending');assert.equal(pb.capacity,null);assert.ok(!('interviews' in pb)&&!('admin' in pb));
 });
+test('adminWhatsapp is normalised and only given to approved users; /notify.js is served',async t=>{
+  const origin='http://localhost:4317';
+  async function boot(adminWhatsapp){
+    const app=await createApp({demo:true,filename:':memory:',origin,adminWhatsapp});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+    const base=`http://127.0.0.1:${app.server.address().port}`;
+    t.after(async()=>{await new Promise(r=>app.server.close(r));await app.store.close();});
+    const get=async(path,cookie)=>(await fetch(base+path,{headers:cookie?{Cookie:cookie}:{}})).json();
+    const login=async persona=>{const r=await fetch(base+'/api/demo-login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({persona})});return r.headers.get('set-cookie').split(';')[0];};
+    return {base,get,login};
+  }
+  for(const [input,expected] of [['9876543210','919876543210'],['+91 98765 43210','919876543210'],['919876543210','919876543210'],['abc',null],['123',null],['',null],[undefined,null]]){
+    const {get,login}=await boot(input);
+    const cand=await login('candidate'),pending=await login('pending');
+    assert.equal((await get('/api/me',cand)).adminWhatsapp,expected,`me ${input}`);
+    assert.equal((await get('/api/bootstrap',cand)).adminWhatsapp,expected,`bootstrap ${input}`);
+    assert.equal((await get('/api/me')).adminWhatsapp,null);
+    assert.equal((await get('/api/me',pending)).adminWhatsapp,null);
+    assert.equal((await get('/api/bootstrap',pending)).adminWhatsapp,null);
+  }
+  const {base}=await boot('9876543210');
+  const r=await fetch(base+'/notify.js');assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/text\/javascript/);assert.ok(r.headers.get('etag'));assert.match(await r.text(),/bookingMessage/);
+});

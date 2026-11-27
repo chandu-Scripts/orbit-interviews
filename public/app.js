@@ -1,4 +1,5 @@
 import { daySlots, dayStart, monthGrid, withoutOwn, freeRun, durationOptions, durationLabel } from './slots.js';
+import { bookingMessage, waLink } from './notify.js';
 const $=s=>document.querySelector(s);
 // Lock the page behind any open modal dialog (counter keeps a confirm over the glass window locked).
 let lockDepth=0,lockY=0;
@@ -69,7 +70,7 @@ function glassDetails(){
  const statuses=[['scheduled','Scheduled'],['completed','Completed'],['cancelled','Cancelled']].map(([v,l])=>`<button type="button" class="glass-chip${d.status===v?' on':''}" data-action="glass-status" data-status="${v}" aria-pressed="${d.status===v}">${l}</button>`).join('');
  return `<div class="glass-head"><h2 id="glass-title-details" tabindex="-1">Interview details</h2>${glassClose()}</div><div class="glass-when-row"><p class="glass-when" id="glass-when">${escape(glassWhen())}</p><button type="button" class="glass-link" data-action="glass-change-time">${icon('calendar')} Change time</button></div><form id="glass-booking" class="glass-form" data-mode="edit" data-id="${e.id}" data-start="${glass.slot}" data-minutes="${glass.minutes}"><div class="glass-fields">${glassWho(d.user_id)}<label>Company<input name="company" maxlength="120" required autocomplete="off" value="${escape(d.company)}"></label><label>Interview round<input name="round" maxlength="80" required list="glass-rounds" autocomplete="off" value="${escape(d.round)}">${glassRounds}</label>${rescheduled?`<div class="glass-duration"><span>Duration</span><div class="glass-chips">${glassChips()}</div></div>`:''}<div class="glass-duration"><span>Status</span><div class="glass-chips" id="glass-statuses">${statuses}</div></div><label>Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Optional">${escape(d.notes)}</textarea></label></div><p class="glass-error" id="glass-error" role="alert"></p><div class="glass-actions"><button type="button" class="glass-remove" data-action="glass-remove">${icon('trash')} Remove</button><button type="submit" class="primary glass-submit">Save changes ${icon('arrow')}</button></div></form>`;
 }
-const glassPanels={cal:glassCal,slots:glassSlots,form:glassForm,details:glassDetails};
+const glassPanels={cal:glassCal,slots:glassSlots,form:glassForm,details:glassDetails,done:()=>bookedHtml(glass.done)};
 function glassCaptureDraft(){
  const f=$('#glass-booking');if(!f||f.dataset.mode!=='edit')return;
  const data=Object.fromEntries(new FormData(f));glass.draft={...glass.draft,company:data.company,round:data.round,notes:data.notes,user_id:data.user_id??glass.draft.user_id};
@@ -184,6 +185,45 @@ function flipBack(){
  flip.style.setProperty('--step','0');
  setTimeout(()=>{if(flip.style.getPropertyValue('--step')==='0')back.innerHTML='';front.querySelector(`.slot[data-start="${flipSlotStart}"]`)?.focus({preventScroll:true});},650);
 }
+// ---- Booking success: animated tick + confetti burst, details, and a WhatsApp message to the admin ----
+const WA_LOGO='<svg class="wa-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>';
+function bookedHtml(d){
+ const rows=[...(isAdmin()?[['Candidate',d.name]]:[]),['Company',d.company],['Round',d.round],['Date',dateLabel(d.start,{weekday:'short',day:'numeric',month:'short'})],['Time',`${time(d.start)} – ${time(d.end)} IST`],['Duration',durationLabel(d.minutes)]];
+ const wa=isAdmin()?'':`<a class="wa-btn" href="${escape(waLink(state.adminWhatsapp,bookingMessage(d)))}" target="_blank" rel="noopener noreferrer">${WA_LOGO} Notify Chandu</a>`;
+ return `<div class="booked" role="status"><div class="booked-burst" aria-hidden="true"></div><svg class="booked-tick" viewBox="0 0 52 52" aria-hidden="true"><circle class="tick-circle" cx="26" cy="26" r="24"/><path class="tick-check" d="M14 27l8 8 16-17"/></svg><h2 class="booked-title" id="glass-title-done" tabindex="-1">Slot booked!</h2><p class="booked-sub">You’re all set.</p><dl class="booked-details">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl><div class="booked-actions">${wa}<button type="button" class="primary booked-done" data-action="booked-done">Done</button></div></div>`;
+}
+// Confetti burst from the tick (skipped for reduced motion). Direction/colour are set with CSSOM custom properties (CSP-safe).
+function celebrate(host){
+ if(!host||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+ const colors=['#4355dc','#6f8cff','#34c759','#ffcc00','#ff6b6b','#b18cff'];
+ for(let i=0;i<32;i++){
+  const p=document.createElement('i'),angle=Math.random()*Math.PI*2,dist=60+Math.random()*95;
+  p.className='confetti';
+  p.style.setProperty('--dx',`${Math.round(Math.cos(angle)*dist)}px`);p.style.setProperty('--dy',`${Math.round(Math.sin(angle)*dist)-26}px`);
+  p.style.setProperty('--rot',`${Math.round(Math.random()*900-450)}deg`);p.style.setProperty('--c',colors[i%colors.length]);p.style.setProperty('--delay',`${Math.round(Math.random()*140)}ms`);
+  p.addEventListener('animationend',()=>p.remove(),{once:true});host.append(p);
+ }
+}
+function showBooked(d){
+ let root;
+ if(glass.host==='panel'){
+  root=$('#slot-face-back');root.innerHTML=bookedHtml(d);root.setAttribute('aria-labelledby','glass-title-done');
+  setTimeout(()=>root.querySelector('#glass-title-done')?.focus({preventScroll:true}),60);
+ }else{glass.done=d;glassPush('done');root=glassFace(glass.index);}
+ setTimeout(()=>celebrate(root.querySelector('.booked-burst')),glass.host==='panel'?80:380); // the window flips in first
+}
+// Refresh after a booking WITHOUT re-rendering the page (shell() made the whole page jump): patch only what changed.
+async function refreshQuiet(){
+ const data=await api('/api/bootstrap');Object.assign(state,data);
+ if(!state.user||state.user.status!=='approved')return refresh();
+ state.interviews=data.interviews||[];state.admin=data.admin||null;
+ if(!$('.app-shell')||!['overview','schedule'].includes(state.view))return shell();
+ const tmp=document.createElement('div');tmp.innerHTML=content();
+ for(const sel of ['.page-heading','.hero-panel','.stats','#history-list']){const live=$(sel),fresh=tmp.querySelector(sel);if(live&&fresh)live.innerHTML=fresh.innerHTML;}
+ const list=$('.day-interviews');if(list)list.innerHTML=dayInterviews();
+ const week=$('.week-nav');if(week)week.outerHTML=weekStrip();
+ loadAvailability();
+}
 // Date/week taps update only the schedule list and slot grid (no full re-render, so nothing jumps or replays).
 function updateSchedule(){
  const panel=$('.calendar-panel');if(!panel)return shell();
@@ -252,6 +292,7 @@ document.addEventListener('click',async event=>{const b=event.target.closest('bu
  if(action==='glass-status'){glassSetStatus(b.dataset.status);return;}
  if(action==='glass-change-time'){glassChangeTime();return;}
  if(action==='glass-remove')return await glassRemove();
+ if(action==='booked-done'){if(glass.host==='panel')flipBack();else $('#slot-window').close();return;}
  if(action==='account'){closeProfile();return await showAccount();}
  if(action==='edit-name'){const current=$('.account-name strong').textContent;await closeDialog();try{const name=await ask({title:'Edit your name',message:'This is the name admins and the team see next to your interviews.',label:'Save name',value:current});if(name!==null&&name.trim()!==current){await api('/api/me/profile','PUT',{name});await refresh();toast('Name updated.');}}catch(e){toast(e.message);}return await showAccount();}
  if(action==='revoke-sessions'){await closeDialog();if(!await ask({title:'Sign out on all devices?',message:'You will be signed out here and on every other browser or phone. You can sign in again any time.',label:'Sign out everywhere'}))return await showAccount();await api('/api/me/sessions/revoke','POST',{});state.view='overview';return await refresh();}
@@ -270,8 +311,8 @@ document.addEventListener('input',event=>{if(event.target.name==='start'&&event.
 document.addEventListener('submit',async event=>{if(!['interview-form','capacity-form','glass-booking'].includes(event.target.id))return;event.preventDefault();const f=event.target,b=f.querySelector('button[type="submit"]');b.disabled=true;try{
  if(f.id==='interview-form'){const data=Object.fromEntries(new FormData(f));const old=state.interviews.find(x=>x.id===f.dataset.id);const start=Date.parse(`${data.date}T${data.start}:00+05:30`);let end=Date.parse(`${data.date}T${data.end}:00+05:30`);if(end<=start&&data.end==='00:00')end+=86400000;if(end<=start)throw Error('End time must be later than start time.');await mutate(()=>api(`/api/interviews${old?`/${old.id}`:''}`,old?'PUT':'POST',{...data,start,end,revision:old?.revision}),'Interview saved. You’re all set.');}
  if(f.id==='glass-booking'){const data=Object.fromEntries(new FormData(f)),start=Number(f.dataset.start),end=start+Number(f.dataset.minutes)*60000,body={company:data.company,round:data.round,notes:data.notes||'',user_id:data.user_id,start,end};
-  if(f.dataset.mode==='edit')await api(`/api/interviews/${f.dataset.id}`,'PUT',{...body,status:glass.draft.status,revision:glass.edit.revision});else await api('/api/interviews','POST',{...body,status:'scheduled'});
-  (glass.host==='panel'?flipBack():$('#slot-window').close());await refresh();toast('Interview saved. You’re all set.');}
+  if(f.dataset.mode==='edit'){await api(`/api/interviews/${f.dataset.id}`,'PUT',{...body,status:glass.draft.status,revision:glass.edit.revision});$('#slot-window').close();await refresh();toast('Interview saved. You’re all set.');}
+  else{await api('/api/interviews','POST',{...body,status:'scheduled'});showBooked({name:isAdmin()?(state.admin?.users.find(u=>u.id===body.user_id)?.name||state.user.name):state.user.name,company:body.company,round:body.round,notes:body.notes,start,end,minutes:Number(f.dataset.minutes)});refreshQuiet().catch(e=>toast(e.message));}}
  if(f.id==='capacity-form')await mutate(()=>api('/api/admin/capacity','PUT',{capacity:Number(f.elements.capacity.value)}),'Interview limit updated.');
  }catch(e){if(f.id==='interview-form')$('#form-error').textContent=e.message;else if(f.id==='glass-booking'){const el=f.querySelector('#glass-error');el.textContent=e.message;if(glass.host==='panel')el.scrollIntoView({block:'nearest',behavior:'smooth'});}else toast(e.message);}finally{b.disabled=false;}});
 $('#editor').addEventListener('click',e=>{if(e.target===$('#editor'))$('#editor').close();});

@@ -66,6 +66,12 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 
 The whole interface uses a glass theme: a slowly drifting pastel gradient mesh behind frosted sidebar, header, bottom navigation, cards, dialogs and the sign-in panel. Panels, the hero card, dialogs, the glass window and the profile menu carry a shimmering blue light rim (an animated `--shine` angle on a masked conic-gradient ring, app blue with a white-blue highlight); the header, sidebar and summary tiles stay calm (static glass), and small tiles and controls get a static edge highlight. The mobile profile menu is rendered in the browser top layer (popover) so its blur works over the page behind it. Changing the date or week in the schedule updates only the schedule list and slot grid instead of re-rendering the whole page, so nothing jumps. Effects degrade gracefully: browsers without `backdrop-filter` or users who request reduced transparency get near-opaque surfaces, and `prefers-reduced-motion` stops the background drift, the rim shimmer and the flip animation. Animated blur is GPU-heavy on low-end phones; mobile uses a lighter blur radius.
 
+## Booking confirmation and WhatsApp notice
+
+After a new interview is saved (laptop "Find your space" card or the mobile glass window) the card/window flips to a success screen: an animated tick, a confetti burst and the booking details, closed with **Done** (`prefers-reduced-motion` users get the tick without the burst). The page behind is patched in place (hero, stats, day list, history and the slot grid) instead of being re-rendered, so nothing jumps. Editing an existing interview keeps the old toast.
+
+Candidates also get a **Notify Chandu** button with the WhatsApp logo. It is a plain link to `https://wa.me/<number>?text=...` whose text lists, one per line, Name, Company, Round, Date, Time (IST), Duration and Notes; the candidate presses Send in WhatsApp (Orbit never sends anything itself). The admin's number comes from the `ADMIN_WHATSAPP` environment variable (digits with country code, for example `919876543210`; a bare 10-digit number gets `91` prefixed). It is exposed only to approved signed-in users in `/api/me` and `/api/bootstrap` as `adminWhatsapp`, never to signed-out or pending visitors, and it is not stored in the repository: set it in the host's secret settings. Without it the button opens WhatsApp's contact picker with the message ready. Admins booking on a candidate's behalf see the success screen without the button.
+
 ## My account
 
 The profile menu (mobile avatar, or the sidebar profile on desktop) opens **My account**:
@@ -125,6 +131,7 @@ The automated suite (36 tests) passes against PGlite. Visual/mobile-device verif
 ## Files
 
 - `server.mjs`: HTTP server, sessions, Google OAuth, API routing and local demo.
+- `public/notify.js`: pure helpers for the WhatsApp message and link.
 - `lib/store.mjs`: PostgreSQL access, transactions, permissions, capacity rules and audit history.
 - `db/schema.sql`: database schema and Row Level Security.
 - `public/`: dependency-free responsive interface, animations and manifest.
