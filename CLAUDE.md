@@ -1,0 +1,70 @@
+# Orbit Interviews
+
+Mobile-first interview **tracker** for candidates and admins. Candidates record interviews already arranged with companies; Orbit does not book or cancel anything with the companies.
+Live: https://orbit-interviews.onrender.com · Repo: https://github.com/chandu-Scripts/orbit-interviews (private) · Full docs: `README.md`.
+
+## How the user works
+- Writes in Tenglish (Telugu + English). Reply in the same style: short, direct.
+- Step by step. Often says "tell me what you understood, don't implement anything": then only explain and wait for "ok / yes / go ahead".
+- After approval: new feature branch, implement, run tests. **Merge to `main` and push only when asked** ("main lo merge chesi push chey"). Render auto-deploys on push; the user then asks "deploy check chey".
+- Always say what you could not verify (real iPhone keyboard, blur/flip performance, mobile layout on a device, production Google login).
+- Never put passwords, DB URLs or keys in chat, files, URLs or screenshots (an old DB password leaked via screenshots once and had to be rotated).
+
+## Stack and layout
+Node 24+ (ESM, `.mjs`), almost no dependencies (`pg` only; dev: `@electric-sql/pglite`). No build step. Vanilla JS frontend.
+
+| Path | Role |
+|---|---|
+| `server.mjs` | One-file HTTP server: security headers, sessions, rate limit, CSRF/origin checks, OAuth (Google or Supabase PKCE), all `/api/*` routes, static asset whitelist, `--demo` mode. `createApp(options)` is exported for tests. |
+| `lib/store.mjs` | Postgres store (`createStore`). `pg` pool for a `postgres://` URL, PGlite otherwise (`:memory:` in tests). Transactions take `pg_advisory_xact_lock(7371)`. Validation, capacity, audit log, admin/user ops, account summary/export. `?` placeholders are converted to `$n`. |
+| `lib/supabase-auth.mjs` | Supabase Google PKCE: `authorize`, `exchange` (verifies identity via `/user`; user_metadata never grants roles). |
+| `lib/export.mjs` | `interviewsCsv` (formula-injection safe), `exportJson`, IST formatting. |
+| `db/schema.sql` | `users, interviews, settings, audit, sessions`; RLS enabled with no policies. Applied idempotently at startup. Times are UTC epoch ms in BIGINT. |
+| `public/` | `index.html` (shell, `#editor`, `#confirm-dialog`, `#slot-window` dialogs, `#profile-menu`), `app.js` (whole UI, dense one-line-style code), `slots.js` (pure helpers, shared with tests), `styles.css`, manifest + icon. |
+| `tests/` | `store`, `http`, `export`, `slots`, `supabase-auth` tests (36, Node test runner, in-memory PGlite). |
+| `render.yaml` | Render web service (free), `healthCheckPath: /api/me`, secrets set in the dashboard. |
+| `.claude/skills/frontend-design`, `.agents/skills/...` | Installed design skill (don't edit). |
+
+API routes (all JSON, non-GET need `Origin` = APP_ORIGIN, `X-CSRF-Token`, `Content-Type: application/json`): `/api/me`, `/api/interviews` (GET/POST), `/api/interviews/:id` (PUT/DELETE), `/api/interviews/:id/restore`, `/api/availability?start&end`, `/api/me/profile|summary|export|sessions/revoke`, `/api/admin`, `/api/admin/capacity`, `/api/admin/users/:id`, `/api/logout`, `/api/demo-login` (demo only), `/auth/google`, `/auth/google/callback`, `/auth/supabase/callback`. A new frontend file must be added to the `assets` whitelist in `server.mjs`.
+
+Production env (Render dashboard): `NODE_ENV=production`, `AUTH_PROVIDER=supabase`, `APP_ORIGIN` (https, no trailing slash), `DATABASE_URL` (Supabase Session pooler), `ADMIN_EMAILS`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Production refuses to start without `DATABASE_URL`, and refuses demo mode.
+
+## Commands
+- `npm.cmd test` (run before every commit).
+- `npm.cmd run demo` → http://localhost:4317 with fictional accounts and `data/demo-pg`.
+- `npm.cmd start` reads `.env` (copy `.env.example`).
+- Windows: use `npm.cmd`. For multi-line edits write a script with the Write tool; files may be CRLF, so normalise `\r\n` before exact-string replaces. PowerShell: avoid fragile quoting, prefer scripts.
+
+## Business rules (don't break)
+- Display/enter IST (UTC+5:30), store UTC. Times in 15-minute steps, max 12h, same day.
+- An interview occupies whole 30-min slots (start floored, end ceiled): 11:00-11:45 blocks 11:00-12:00. Same logic in SQL (`OCC_START/OCC_END`) and in `slots.js` (`occupiedWindow`, `peakIn`).
+- Global `capacity` (admin setting) counts max simultaneous scheduled interviews; each candidate may have only one scheduled interview at a time. New interviews must be in the future.
+- Optimistic concurrency: PUT/DELETE must send current `revision`; mismatch → 409.
+- Statuses: scheduled / completed / cancelled. Removal is soft (`deleted=1`), admin can restore (re-validates).
+- Users: pending → approved/rejected/blocked/removed. Admin only assigned at first login via `ADMIN_EMAILS`. Non-approved users have sessions deleted. Candidates see only their own interviews; availability exposes intervals only.
+- Sessions: opaque, hashed, 24h, HttpOnly cookie `orbit_session`. Rate limit 300 req/min per IP (behind Render all users share one IP: known, fix pending).
+
+## Frontend rules
+- **CSP: `script-src 'self'; style-src 'self'`**. No inline `<script>`, no `style=""` attributes. Use classes or `el.style.setProperty(...)` (CSSOM is allowed). Escape all user text with `escape()`.
+- Single `state` object, `shell()` re-renders the page; use `updateSchedule()` for date/week changes (no full re-render). One delegated click handler on `data-action` / `data-view` / `data-date`; submit handler for `interview-form`, `capacity-form`, `glass-booking`.
+- `isMobile()` = `max-width:720px`: Add interview / View interview open the glass window; desktop uses `#editor` and the inline "Find your space" grid (hidden on mobile).
+
+### Glass theme (whole app)
+- Animated pastel mesh (`body::before`, `mesh-drift`). Tokens: `--glass-fill`, `--glass-fill-strong`, `--glass-tile`, `--glass-edge`, `--glass-blur`, `--glass-shadow`, `--tile-shadow`. Brand blue `#4355dc`.
+- Blue animated rim: `@property --shine`, `::after` masked conic-gradient, `shine-spin`. Header, sidebar and `.stats article` stay static. No backdrop-filter or animation on nested tiles.
+- Dialogs wrap content in `.dlg-scroll` (patched `showModal`). Scroll lock is counter-based (`lockScroll/unlockScroll`, `body{position:fixed;top:-scrollY}`), plus `overscroll-behavior:contain`, `scrollbar-gutter:stable`.
+- `#slot-window` glass window: panel stack (`cal`, `slots`, `form`, `details`) on two alternating faces, `rotateY(calc(var(--step)*180deg))`; `glassShow/Push/Pop`, `openGlass(day)`, `openGlassInterview(id)`. `visualViewport` sets `--vv-h`/`--vv-top` and `.kbd`. Details panel supports edit, status, remove (confirm) and Change time (own slots count as free via `withoutOwn`).
+- Profile menu: Popover API (top layer) with class fallback. `@supports`/reduced-transparency/reduced-motion fallbacks exist.
+- A reusable theme prompt for other apps was written in chat (not saved in the repo).
+
+## Git
+- Branches: `main` (deployed), plus merged feature branches kept on the remote (`feature/glass-*`, `feature/profile-account`, `postgres-migration`, ...). Create `feature/<name>` from `main`.
+- Commits end with the Co-Authored-By line from the harness. Never commit `.env`, `data/`, `tmp/`.
+
+## Known gaps / pending
+- **Dark theme**: proposal awaiting answers (default Auto/Light, navy vs black, toggle location, "Reduce effects" toggle). Do not implement before the user answers.
+- Ideas not started: `.ics` calendar export + reminders, CI + backups, rate-limit fix using the proxy IP, a full login test on the production domain.
+- Google consent screen is still in Testing mode (test users only). Render free sleeps after ~15 min (~50s wake); Supabase free pauses after ~1 week idle.
+- `data/archive-*` and `data/backups/` contain personal data (git-ignored); the user must delete them themselves.
+- Unverified on real devices: glass UI blur/flip performance, iPhone keyboard behaviour, mobile layout.
+- Minor cleanup: dead `.check-slots-button` CSS in `styles.css`.
