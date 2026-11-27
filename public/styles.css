@@ -260,3 +260,17 @@ html{scrollbar-gutter:stable}
 @media(max-width:720px){.availability-panel{display:none}}
 .duration-options button:disabled{opacity:.4;cursor:not-allowed}
 .duration-options button:disabled:hover{background:inherit;color:inherit}
+
+/* ---- desktop "Find your space": same colour language as the mobile glass window (green available, red booked, grey past) ---- */
+.slot span{font-weight:650}
+.slot small{font-size:9.5px;font-weight:600}
+.slot.available{background:#34c7592e;border-color:#34c75970}
+.slot.available span,.slot.available small{color:#14602a}
+.slot.available:hover{border-color:#34c759;background:#34c75940}
+.slot.booked{background:#ff3b302b;border-color:#ff3b3060;cursor:not-allowed}
+.slot.booked span,.slot.booked small{color:#9c2018}
+.slot.past{background:#9aa0b82b;border-color:#9aa0b845;cursor:not-allowed}
+.slot.past span,.slot.past small{color:#7a8099}
+.availability-legend i.available{background:#34c759}
+.availability-legend i.booked{background:#ff3b30}
+.availability-legend i.past{background:#9aa0b8}
