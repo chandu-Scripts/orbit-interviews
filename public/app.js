@@ -34,12 +34,13 @@ async function showAccount(){
 }
 // ---- Glass window: one window, a stack of panels (cal, slots, form, details) shown on two alternating faces ----
 // Panel i is rendered on face i%2 and the window rotates 180deg per step, so any forward/back path flips smoothly.
-const glass={month:'',date:'',intervals:[],capacity:1,status:'idle',error:'',version:0,stack:[],index:0,slot:0,minutes:30,maxFree:1,edit:null,draft:{}};
+const glass={month:'',date:'',intervals:[],capacity:1,status:'idle',error:'',version:0,stack:[],index:0,slot:0,minutes:30,maxFree:1,edit:null,draft:{},host:'window'};
 const isMobile=()=>matchMedia('(max-width:720px)').matches;
 const glassClose=()=>`<button type="button" class="glass-icon-btn" data-action="glass-close" aria-label="Close">${icon('close')}</button>`;
 const glassBackBtn=label=>`<button type="button" class="glass-change" data-action="glass-pop">${icon('arrow','flip-x')} ${label}</button>`;
 const glassIntervals=()=>glass.edit?withoutOwn(glass.intervals,glass.edit.start,glass.edit.end):glass.intervals;
 const glassFace=index=>$(`#glass-face-${index%2}`);
+const glassRoot=()=>glass.host==='panel'?$('#slot-face-back'):$('#slot-window');
 const glassWhen=()=>`${dateLabel(glass.slot,{weekday:'short',day:'numeric',month:'short'})} · ${time(glass.slot)} – ${time(glass.slot+glass.minutes*60000)}`;
 function glassCal(){
  const [y,m]=glass.month.split('-').map(Number),now=today(),atFirstMonth=glass.month<=now.slice(0,7);
@@ -59,8 +60,9 @@ function glassSlots(){
 const glassChips=()=>durationOptions(glass.edit?glass.edit.minutes:0).map(n=>`<button type="button" class="glass-chip${n===glass.minutes?' on':''}" data-action="glass-duration" data-minutes="${n}" ${Math.ceil(n/30)>glass.maxFree?'disabled':''} aria-pressed="${n===glass.minutes}">${durationLabel(n)}</button>`).join('');
 const glassWho=selected=>isAdmin()?`<label>Candidate<select name="user_id" required>${state.admin.users.filter(u=>u.status==='approved').map(u=>`<option value="${u.id}" ${selected===u.id?'selected':''}>${escape(u.name)}</option>`).join('')}</select></label>`:'';
 const glassRounds='<datalist id="glass-rounds"><option value="HR screening"><option value="Technical round 1"><option value="Technical round 2"><option value="Managerial round"><option value="Culture & collaboration"></datalist>';
-function glassForm(){
- return `<div class="glass-head">${glassBackBtn('Slots')}${glassClose()}</div><h2 class="glass-title" id="glass-title-form" tabindex="-1">New interview</h2><p class="glass-when" id="glass-when">${escape(glassWhen())}</p><form id="glass-booking" class="glass-form" data-mode="new" data-start="${glass.slot}" data-minutes="${glass.minutes}"><div class="glass-fields">${glassWho(state.user.id)}<label>Company<input name="company" placeholder="e.g. Linear" maxlength="120" required autocomplete="off"></label><label>Interview round<input name="round" placeholder="e.g. Technical round 1" maxlength="80" required list="glass-rounds" autocomplete="off">${glassRounds}</label><div class="glass-duration"><span>Duration</span><div class="glass-chips">${glassChips()}</div></div><label>Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Optional"></textarea></label></div><p class="glass-error" id="glass-error" role="alert"></p><button type="submit" class="primary glass-submit">Add interview ${icon('arrow')}</button></form>`;
+function glassForm(host='window'){
+ const head=host==='panel'?`<div class="glass-head"><button type="button" class="glass-change" data-action="flip-back">${icon('arrow','flip-x')} Slots</button></div>`:`<div class="glass-head">${glassBackBtn('Slots')}${glassClose()}</div>`;
+ return `${head}<h2 class="glass-title" id="glass-title-form" tabindex="-1">New interview</h2><p class="glass-when" id="glass-when">${escape(glassWhen())}</p><form id="glass-booking" class="glass-form" data-mode="new" data-start="${glass.slot}" data-minutes="${glass.minutes}"><div class="glass-fields">${glassWho(state.user.id)}<label>Company<input name="company" placeholder="e.g. Linear" maxlength="120" required autocomplete="off"></label><label>Interview round<input name="round" placeholder="e.g. Technical round 1" maxlength="80" required list="glass-rounds" autocomplete="off">${glassRounds}</label><div class="glass-duration"><span>Duration</span><div class="glass-chips">${glassChips()}</div></div><label>Notes<textarea name="notes" rows="2" maxlength="2000" placeholder="Optional"></textarea></label></div><p class="glass-error" id="glass-error" role="alert"></p><button type="submit" class="primary glass-submit">Add interview ${icon('arrow')}</button></form>`;
 }
 function glassDetails(){
  const e=glass.edit,d=glass.draft,rescheduled=glass.slot!==e.start;
@@ -90,13 +92,13 @@ function glassMount(){
 }
 function openGlass(day=''){
  const start=day&&day>=today()?day:'';
- Object.assign(glass,{edit:null,draft:{},month:(start||today()).slice(0,7),date:'',status:'idle',error:'',stack:['cal'],index:0,version:glass.version+1});
+ Object.assign(glass,{host:'window',edit:null,draft:{},month:(start||today()).slice(0,7),date:'',status:'idle',error:'',stack:['cal'],index:0,version:glass.version+1});
  glassMount();if(start)glassPick(start);
 }
 function openGlassInterview(id){
  const old=state.interviews.find(x=>x.id===id);if(!old)return openEditor(id);
  const minutes=Math.round((old.end-old.start)/60000);
- Object.assign(glass,{edit:{id:old.id,revision:old.revision,start:old.start,end:old.end,minutes},draft:{company:old.company,round:old.round,notes:old.notes||'',status:old.status,user_id:old.user_id},slot:old.start,minutes,maxFree:1,date:'',status:'idle',error:'',stack:['details'],index:0,version:glass.version+1});
+ Object.assign(glass,{host:'window',edit:{id:old.id,revision:old.revision,start:old.start,end:old.end,minutes},draft:{company:old.company,round:old.round,notes:old.notes||'',status:old.status,user_id:old.user_id},slot:old.start,minutes,maxFree:1,date:'',status:'idle',error:'',stack:['details'],index:0,version:glass.version+1});
  glassMount();
 }
 async function glassLoadDay(version){
@@ -119,9 +121,9 @@ function glassChangeTime(){
  glass.month=dateKey(base).slice(0,7);glass.date=dateKey(glass.slot);glassPush('cal');
 }
 function glassSetMinutes(n){
- glass.minutes=n;const f=$('#glass-booking');f.dataset.minutes=String(n);
- document.querySelectorAll('#glass-booking .glass-chip[data-minutes]').forEach(c=>{const on=Number(c.dataset.minutes)===n;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on));});
- $('#glass-when').textContent=glassWhen();$('#glass-error').textContent='';
+ glass.minutes=n;const root=glassRoot(),f=root.querySelector('#glass-booking');f.dataset.minutes=String(n);
+ root.querySelectorAll('#glass-booking .glass-chip[data-minutes]').forEach(c=>{const on=Number(c.dataset.minutes)===n;c.classList.toggle('on',on);c.setAttribute('aria-pressed',String(on));});
+ root.querySelector('#glass-when').textContent=glassWhen();root.querySelector('#glass-error').textContent='';
 }
 function glassSetStatus(status){
  glass.draft.status=status;
@@ -161,11 +163,31 @@ function shell(){
 }
 function nextInterview(){return state.interviews.filter(x=>x.status==='scheduled'&&x.end>Date.now()).sort((a,b)=>a.start-b.start)[0];}
 function content(){if(state.view==='people')return people();if(state.view==='settings')return settings();const next=nextInterview();const scheduled=state.interviews.filter(x=>x.status==='scheduled'&&x.end>Date.now());
- return `<div class="page-heading"><div><div class="eyebrow">${dateLabel(Date.now(),{weekday:'long',day:'numeric',month:'long'})}</div><h1>${state.view==='schedule'?(isAdmin()?'Every interview, in view.':'Your interview calendar.'):`${isAdmin()?'A clear view of what’s next.':`Hello, ${escape(state.user.name.split(' ')[0])}.`}`}</h1><p>${isAdmin()?'Keep your candidates moving, without the scheduling clashes.':'Your next chapter is taking shape. Let’s keep it organised.'}</p></div><div class="heading-actions"><button class="primary add-button" data-action="add">${icon('plus')} Add interview</button></div></div>${state.view==='overview'?`<section class="hero-panel"><div class="hero-copy"><span class="hero-kicker"><span class="live-dot"></span> ${next?'Your next opportunity':'Room for your next opportunity'}</span><h2>${next?escape(next.company):'Good things are ahead.'}</h2><p>${next?escape(next.round):'A clear calendar. A fresh start. Add your next interview when that call comes.'}</p>${next?`<div class="hero-meta"><span>${icon('calendar')} ${dateLabel(next.start)}</span><span>${icon('clock')} ${time(next.start)} – ${time(next.end)}</span></div><button class="hero-button" data-action="edit" data-id="${next.id}">View interview ${icon('arrow')}</button>`:`<button class="hero-button" data-action="add">Add your first interview ${icon('arrow')}</button>`}</div>${orbitArt()}</section><section class="stats" aria-label="Interview summary"><article><span class="stat-icon lavender">${icon('calendar')}</span><div><strong>${scheduled.length.toString().padStart(2,'0')}</strong><span>Upcoming interviews</span></div></article><article><span class="stat-icon peach">${icon('spark')}</span><div><strong>${new Set(scheduled.map(x=>x.company.toLowerCase())).size.toString().padStart(2,'0')}</strong><span>Companies in your orbit</span></div></article><article><span class="stat-icon mint">${icon(isAdmin()?'users':'check')}</span><div><strong>${(isAdmin()?state.admin?.users.filter(u=>u.status==='pending').length:state.interviews.filter(x=>x.status==='completed').length)||0}</strong><span>${isAdmin()?'Waiting for approval':'Interviews completed'}</span></div></article></section>`:''}<div class="calendar-layout"><section class="calendar-panel"><div class="section-heading"><div><h2>${isAdmin()?'Team schedule':'Your schedule'}</h2><p>A little space for every opportunity.</p></div><label class="date-picker">${icon('calendar')}<input type="date" id="calendar-date" aria-label="Select schedule date" value="${state.date}"></label></div>${weekStrip()}<div class="schedule-toolbar"><span>${dateLabel(state.date,{weekday:'long',month:'short',day:'numeric'})}</span><span class="badge subtle">IST</span></div><div class="day-interviews">${dayInterviews()}</div><button class="add-inline" data-action="add">${icon('plus')} Add an interview to this day</button></section><aside class="availability-panel"><div class="section-heading"><div><h2>Find your space</h2><p>${dateLabel(state.date,{day:'numeric',month:'short'})} · ${state.capacity} at a time</p></div>${icon('clock')}</div><div class="availability-legend"><span><i class="available"></i> Available</span><span><i class="booked"></i> Booked</span><span><i class="past"></i> Past</span></div><div id="slots" class="slots"><p class="muted">Checking availability…</p></div><div class="availability-note">${icon('shield')}<p>Other candidates’ details stay private. Slots show shared availability in 30-minute windows.</p></div></aside></div>${state.view==='schedule'?historyPanel():''}${isAdmin()&&state.admin?.overCapacity?'<div class="warning">Existing interviews exceed your current capacity. Review overlapping entries; no interviews were automatically cancelled.</div>':''}`;
+ return `<div class="page-heading"><div><div class="eyebrow">${dateLabel(Date.now(),{weekday:'long',day:'numeric',month:'long'})}</div><h1>${state.view==='schedule'?(isAdmin()?'Every interview, in view.':'Your interview calendar.'):`${isAdmin()?'A clear view of what’s next.':`Hello, ${escape(state.user.name.split(' ')[0])}.`}`}</h1><p>${isAdmin()?'Keep your candidates moving, without the scheduling clashes.':'Your next chapter is taking shape. Let’s keep it organised.'}</p></div><div class="heading-actions"><button class="primary add-button" data-action="add">${icon('plus')} Add interview</button></div></div>${state.view==='overview'?`<section class="hero-panel"><div class="hero-copy"><span class="hero-kicker"><span class="live-dot"></span> ${next?'Your next opportunity':'Room for your next opportunity'}</span><h2>${next?escape(next.company):'Good things are ahead.'}</h2><p>${next?escape(next.round):'A clear calendar. A fresh start. Add your next interview when that call comes.'}</p>${next?`<div class="hero-meta"><span>${icon('calendar')} ${dateLabel(next.start)}</span><span>${icon('clock')} ${time(next.start)} – ${time(next.end)}</span></div><button class="hero-button" data-action="edit" data-id="${next.id}">View interview ${icon('arrow')}</button>`:`<button class="hero-button" data-action="add">Add your first interview ${icon('arrow')}</button>`}</div>${orbitArt()}</section><section class="stats" aria-label="Interview summary"><article><span class="stat-icon lavender">${icon('calendar')}</span><div><strong>${scheduled.length.toString().padStart(2,'0')}</strong><span>Upcoming interviews</span></div></article><article><span class="stat-icon peach">${icon('spark')}</span><div><strong>${new Set(scheduled.map(x=>x.company.toLowerCase())).size.toString().padStart(2,'0')}</strong><span>Companies in your orbit</span></div></article><article><span class="stat-icon mint">${icon(isAdmin()?'users':'check')}</span><div><strong>${(isAdmin()?state.admin?.users.filter(u=>u.status==='pending').length:state.interviews.filter(x=>x.status==='completed').length)||0}</strong><span>${isAdmin()?'Waiting for approval':'Interviews completed'}</span></div></article></section>`:''}<div class="calendar-layout"><section class="calendar-panel"><div class="section-heading"><div><h2>${isAdmin()?'Team schedule':'Your schedule'}</h2><p>A little space for every opportunity.</p></div><label class="date-picker">${icon('calendar')}<input type="date" id="calendar-date" aria-label="Select schedule date" value="${state.date}"></label></div>${weekStrip()}<div class="schedule-toolbar"><span>${dateLabel(state.date,{weekday:'long',month:'short',day:'numeric'})}</span><span class="badge subtle">IST</span></div><div class="day-interviews">${dayInterviews()}</div><button class="add-inline" data-action="add">${icon('plus')} Add an interview to this day</button></section><aside class="availability-panel"><div class="flip-scene"><div class="flip-card" id="slot-flip"><section class="flip-face flip-front" id="slot-face-front"><div class="section-heading"><div><h2>Find your space</h2><p>${dateLabel(state.date,{day:'numeric',month:'short'})} · ${state.capacity} at a time</p></div>${icon('clock')}</div><div class="availability-legend"><span><i class="available"></i> Available</span><span><i class="booked"></i> Booked</span><span><i class="past"></i> Past</span></div><div id="slots" class="slots"><p class="muted">Checking availability…</p></div><div class="availability-note">${icon('shield')}<p>Other candidates’ details stay private. Slots show shared availability in 30-minute windows.</p></div></section><section class="flip-face flip-back" id="slot-face-back" inert aria-hidden="true"></section></div></div></aside></div>${state.view==='schedule'?historyPanel():''}${isAdmin()&&state.admin?.overCapacity?'<div class="warning">Existing interviews exceed your current capacity. Review overlapping entries; no interviews were automatically cancelled.</div>':''}`;
+}
+// ---- Find your space (laptop): the card flips to the same compact booking form as the mobile window ----
+let flipSlotStart=0;
+function flipOpen(start){
+ const slots=daySlots(state.date,state.availability,state.capacity,Date.now()),i=slots.findIndex(s=>s.start===start);
+ if(i<0||slots[i].state!=='available')return toast('That slot is no longer available.');
+ Object.assign(glass,{host:'panel',edit:null,draft:{},slot:start,minutes:30,maxFree:Math.max(1,freeRun(slots,i))});flipSlotStart=start;
+ const back=$('#slot-face-back'),front=$('#slot-face-front');
+ back.innerHTML=glassForm('panel');back.setAttribute('aria-labelledby','glass-title-form');
+ back.removeAttribute('inert');back.removeAttribute('aria-hidden');front.setAttribute('inert','');front.setAttribute('aria-hidden','true');
+ $('#slot-flip').style.setProperty('--step','1');
+ setTimeout(()=>back.querySelector('h2')?.focus({preventScroll:true}),60);
+}
+function flipBack(){
+ const flip=$('#slot-flip');if(!flip||flip.style.getPropertyValue('--step')!=='1')return;
+ const back=$('#slot-face-back'),front=$('#slot-face-front');
+ front.removeAttribute('inert');front.removeAttribute('aria-hidden');back.setAttribute('inert','');back.setAttribute('aria-hidden','true');
+ flip.style.setProperty('--step','0');
+ setTimeout(()=>{if(flip.style.getPropertyValue('--step')==='0')back.innerHTML='';front.querySelector(`.slot[data-start="${flipSlotStart}"]`)?.focus({preventScroll:true});},650);
 }
 // Date/week taps update only the schedule list and slot grid (no full re-render, so nothing jumps or replays).
 function updateSchedule(){
  const panel=$('.calendar-panel');if(!panel)return shell();
+ flipBack(); // a new day invalidates the slot the form was opened for
  const list=panel.querySelector('.day-interviews');
  list.style.minHeight=`${Math.max(parseInt(list.style.minHeight||'0',10),list.offsetHeight)}px`; // never shrink mid-view: avoids page jumps
  $('.week-nav').outerHTML=weekStrip();
@@ -173,8 +195,8 @@ function updateSchedule(){
  list.innerHTML=dayInterviews();
  const input=$('#calendar-date');if(input)input.value=state.date;
  const sub=$('.availability-panel .section-heading p');if(sub)sub.textContent=`${dateLabel(state.date,{day:'numeric',month:'short'})} · ${state.capacity} at a time`;
- const slots=$('#slots');if(slots)slots.classList.add('loading');
- loadAvailability().finally(()=>$('#slots')?.classList.remove('loading'));
+ const slots=$('#slots');if(slots)slots.classList.add('is-loading');
+ loadAvailability().finally(()=>$('#slots')?.classList.remove('is-loading'));
 }
 function weekStrip(){const weekStart=addDays(state.date,-((new Date(`${state.date}T12:00:00+05:30`).getUTCDay()+6)%7));return `<div class="week-nav"><button class="icon-button back" data-action="week" data-offset="-7" aria-label="Previous week">${icon('chevron')}</button><div class="week-strip">${Array.from({length:7},(_,i)=>{const d=addDays(weekStart,i),count=state.interviews.filter(x=>dateKey(x.start)===d&&x.status==='scheduled').length;return `<button class="day ${d===state.date?'selected':''} ${d===today()?'today':''}" data-date="${d}" aria-pressed="${d===state.date}"><span>${dateLabel(d,{weekday:'short'})}</span><strong>${Number(d.slice(-2))}</strong><i class="${count?'has-event':''}"></i></button>`;}).join('')}</div><button class="icon-button" data-action="week" data-offset="7" aria-label="Next week">${icon('chevron')}</button></div>`;}
 function interviewCard(i){return `<article class="interview-row"><div class="interview-time"><strong>${time(i.start)}</strong><small>${Math.round((i.end-i.start)/60000)} min</small></div><div class="interview-line"></div><button class="interview-card" data-action="edit" data-id="${i.id}"><span class="company-icon tone-${i.company.length%4}">${escape(i.company.charAt(0).toUpperCase())}</span><span class="interview-info"><strong>${escape(i.company)}</strong><span>${escape(i.round)}</span>${isAdmin()?`<small>${escape(i.name)}</small>`:''}</span><span class="status ${i.status}">${i.status}</span>${icon('chevron')}</button></article>`;}
@@ -211,12 +233,12 @@ function setProfileMenu(open){
 const closeProfile=()=>{if(profileIsOpen())setProfileMenu(false);};
 window.addEventListener('scroll',closeProfile,{passive:true});window.addEventListener('resize',closeProfile);
 document.addEventListener('click',event=>{if(!event.target.closest('.profile-wrap'))closeProfile();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')closeProfile();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeProfile();if(!document.querySelector('dialog[open]'))flipBack();}});
 document.addEventListener('click',async event=>{const b=event.target.closest('button,[data-view],[data-date],[data-action]');if(!b)return;try{
  if(b.dataset.view){state.view=b.dataset.view;shell();window.scrollTo({top:0,behavior:'smooth'});return;}
  if(b.dataset.date){state.date=b.dataset.date;updateSchedule();return;}
  const action=b.dataset.action;if(!action)return;if(action==='privacy'){event.preventDefault();return showPrivacy();}if(action==='close-privacy'||action==='close-dialog')return $('#confirm-dialog').close();
- if(action==='add')return isMobile()?openGlass(b.classList.contains('add-inline')?state.date:''):openEditor();if(action==='edit')return isMobile()?openGlassInterview(b.dataset.id):openEditor(b.dataset.id);if(action==='slot')return openEditor(null,Number(b.dataset.start));if(action==='close')return $('#editor').close();
+ if(action==='add')return isMobile()?openGlass(b.classList.contains('add-inline')?state.date:''):openEditor();if(action==='edit')return isMobile()?openGlassInterview(b.dataset.id):openEditor(b.dataset.id);if(action==='slot')return flipOpen(Number(b.dataset.start));if(action==='flip-back'){flipBack();return;}if(action==='close')return $('#editor').close();
  if(action==='duration'){const f=$('#interview-form');const [h,m]=f.elements.start.value.split(':').map(Number);const minutes=h*60+m+Number(b.dataset.minutes);if(minutes>1440)return toast('Choose an end time on the same day.');f.elements.end.value=`${String(Math.floor(minutes%1440/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;return;}
  if(action==='week'){state.date=addDays(state.date,Number(b.dataset.offset));updateSchedule();return;}
  if(action==='demo'){b.disabled=true;await api('/api/demo-login','POST',{persona:b.dataset.persona});state.view='overview';return await refresh(true);}
@@ -249,9 +271,9 @@ document.addEventListener('submit',async event=>{if(!['interview-form','capacity
  if(f.id==='interview-form'){const data=Object.fromEntries(new FormData(f));const old=state.interviews.find(x=>x.id===f.dataset.id);const start=Date.parse(`${data.date}T${data.start}:00+05:30`);let end=Date.parse(`${data.date}T${data.end}:00+05:30`);if(end<=start&&data.end==='00:00')end+=86400000;if(end<=start)throw Error('End time must be later than start time.');await mutate(()=>api(`/api/interviews${old?`/${old.id}`:''}`,old?'PUT':'POST',{...data,start,end,revision:old?.revision}),'Interview saved. You’re all set.');}
  if(f.id==='glass-booking'){const data=Object.fromEntries(new FormData(f)),start=Number(f.dataset.start),end=start+Number(f.dataset.minutes)*60000,body={company:data.company,round:data.round,notes:data.notes||'',user_id:data.user_id,start,end};
   if(f.dataset.mode==='edit')await api(`/api/interviews/${f.dataset.id}`,'PUT',{...body,status:glass.draft.status,revision:glass.edit.revision});else await api('/api/interviews','POST',{...body,status:'scheduled'});
-  $('#slot-window').close();await refresh();toast('Interview saved. You’re all set.');}
+  (glass.host==='panel'?flipBack():$('#slot-window').close());await refresh();toast('Interview saved. You’re all set.');}
  if(f.id==='capacity-form')await mutate(()=>api('/api/admin/capacity','PUT',{capacity:Number(f.elements.capacity.value)}),'Interview limit updated.');
- }catch(e){if(f.id==='interview-form')$('#form-error').textContent=e.message;else if(f.id==='glass-booking')$('#glass-error').textContent=e.message;else toast(e.message);}finally{b.disabled=false;}});
+ }catch(e){if(f.id==='interview-form')$('#form-error').textContent=e.message;else if(f.id==='glass-booking')f.querySelector('#glass-error').textContent=e.message;else toast(e.message);}finally{b.disabled=false;}});
 $('#editor').addEventListener('click',e=>{if(e.target===$('#editor'))$('#editor').close();});
 // Free hosting sleeps when idle: tell the user why the first load is slow.
 const wakeTimer=setTimeout(()=>{const p=document.querySelector('#main.loading p');if(p)p.textContent='Waking the server up… the first visit can take up to a minute.';},6000);
