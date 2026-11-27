@@ -258,3 +258,5 @@ html{scrollbar-gutter:stable}
 
 /* ---- mobile: the Add interview window replaces the inline slot grid ---- */
 @media(max-width:720px){.availability-panel{display:none}}
+.duration-options button:disabled{opacity:.4;cursor:not-allowed}
+.duration-options button:disabled:hover{background:inherit;color:inherit}
