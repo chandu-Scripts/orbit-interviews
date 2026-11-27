@@ -252,7 +252,7 @@ html{scrollbar-gutter:stable}
 /* ---- schedule: smooth day/week changes ---- */
 @keyframes day-in{from{opacity:0}to{opacity:1}}
 .day-interviews>*{animation:day-in .22s ease-out}
-#slots.loading{opacity:.55}
+#slots.is-loading{opacity:.55}
 #slots{transition:opacity .15s}
 .week-nav .day{transition:background .18s,color .18s,box-shadow .18s}
 
@@ -274,3 +274,16 @@ html{scrollbar-gutter:stable}
 .availability-legend i.available{background:#34c759}
 .availability-legend i.booked{background:#ff3b30}
 .availability-legend i.past{background:#9aa0b8}
+
+/* ---- Find your space (laptop): the card flips to a booking form; the glass frame and rim stay still ---- */
+.flip-scene{perspective:1400px}
+.flip-card{position:relative;min-height:440px;transform-style:preserve-3d;transform:rotateY(calc(var(--step,0) * 180deg));transition:transform .65s cubic-bezier(.3,.8,.3,1);will-change:transform}
+.flip-face{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.flip-front{position:relative}
+.flip-back{position:absolute;inset:0;transform:rotateY(180deg);display:flex;flex-direction:column;min-height:0}
+.flip-back .glass-form{flex:1;min-height:0}
+.flip-back h2,.flip-back h2:focus,.flip-back h2:focus-visible{outline:none}
+.flip-back .glass-fields{gap:7px}
+.flip-back .glass-form input,.flip-back .glass-form select{min-height:38px;padding:7px 11px}
+.flip-back .glass-form textarea{min-height:46px}
+.flip-back .glass-head,.flip-back .glass-title,.flip-back .glass-when{margin-bottom:6px}
