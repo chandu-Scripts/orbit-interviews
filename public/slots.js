@@ -1,7 +1,7 @@
 // Pure helpers shared by the browser UI and the tests (no DOM access).
 export const SLOT_MS = 1800000;       // 30-minute slots
-export const FIRST_SLOT_MIN = 8 * 60; // first slot starts at 08:00 IST
-export const SLOT_COUNT = 24;         // 08:00 to 20:00
+export const FIRST_SLOT_MIN = 0;      // first slot starts at 12:00 am (00:00) IST
+export const SLOT_COUNT = 48;         // the whole day: 12:00 am to 11:30 pm, the last slot ends at midnight
 
 // Maximum number of simultaneous intervals inside [start, end).
 export function peakIn(intervals, start, end) {
@@ -49,7 +49,7 @@ export function withoutOwn(intervals, start, end) {
   return i < 0 ? intervals : [...intervals.slice(0, i), ...intervals.slice(i + 1)];
 }
 
-// Number of consecutive available slots starting at `index`.
+// Number of consecutive available slots starting at `index`; stops at the end of the day (the 11:30 pm slot has a run of at most 1).
 export function freeRun(slots, index) {
   let n = 0;
   for (let i = index; i >= 0 && i < slots.length && slots[i].state === 'available'; i++) n++;

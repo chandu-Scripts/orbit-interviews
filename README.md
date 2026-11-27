@@ -51,7 +51,7 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Times are displayed and entered in **IST (UTC+5:30)**, stored as UTC timestamps.
 - Start and end times use 15-minute increments; the form accepts same-day intervals of up to 12 hours.
 - Adjacent intervals are permitted: 10:00–11:00 does not conflict with 11:00–11:30.
-- Capacity is counted in whole 30-minute slots: an interview occupies its start rounded down and its end rounded up to the half hour, so 11:00–11:45 blocks 11:00–12:00. The shared availability grid shows the same occupied slots.
+- Capacity is counted in whole 30-minute slots: an interview occupies its start rounded down and its end rounded up to the half hour, so 11:00–11:45 blocks 11:00–12:00. The shared availability grid shows the same occupied slots. Slots cover the full day, 12:00 am to 11:30 pm IST (48 half-hour slots); the 11:30 pm slot ends at midnight, so durations there are limited by the end of the day.
 - Any overlap counts toward the global capacity. Each candidate can have only one scheduled interview at a time even when global capacity is higher.
 - All checks and mutations run inside PostgreSQL transactions that take an advisory lock, so concurrent bookings are serialised. Interval sweep counting measures maximum simultaneous use, rather than the total number of intersecting entries.
 - Rescheduling is atomic; a rejected change leaves the original entry intact. Revision checks prevent stale edits from overwriting newer changes.

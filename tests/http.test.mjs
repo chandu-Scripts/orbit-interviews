@@ -68,3 +68,33 @@ test('slots helper module is served as JavaScript and no unlisted files are expo
   const slots=await fetch(base+'/slots.js');assert.equal(slots.status,200);assert.match(slots.headers.get('content-type'),/javascript/);assert.match(await slots.text(),/export function monthGrid/);
   for(const path of ['/slots.test.mjs','/public/slots.js','/tests/slots.test.mjs'])assert.equal((await fetch(base+path)).status,404);
 });
+test('assets: ETag/304 revalidation without a session, security headers kept, API stays no-store',async t=>{
+  const app=await createApp({demo:true,filename:':memory:'});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+  t.after(async()=>{await new Promise(r=>app.server.close(r));await app.store.close();});
+  const base=`http://127.0.0.1:${app.server.address().port}`;
+  const first=await fetch(base+'/icon.svg',{headers:{Cookie:'orbit_session=garbage'}});assert.equal(first.status,200);
+  const etag=first.headers.get('etag');assert.match(etag,/^"[\w-]+"$/);assert.equal(first.headers.get('cache-control'),'no-cache');assert.match(await first.text(),/<svg/);
+  const calls=[];const su=app.store.sessionUser;app.store.sessionUser=(...a)=>{calls.push(a[0]);return su(...a);};
+  const hit=await fetch(base+'/icon.svg',{headers:{'If-None-Match':etag}});assert.equal(hit.status,304);assert.equal(await hit.text(),'');
+  assert.match(hit.headers.get('content-security-policy'),/default-src 'self'/);assert.equal(hit.headers.get('x-frame-options'),'DENY');assert.equal(hit.headers.get('etag'),etag);
+  assert.equal((await fetch(base+'/icon.svg',{headers:{'If-None-Match':'"other"'}})).status,200);
+  const head=await fetch(base+'/styles.css',{method:'HEAD'});assert.equal(head.status,200);assert.ok(head.headers.get('etag'));
+  assert.deepEqual(calls,[]);await fetch(base+"/api/me");assert.equal(calls.length,1);app.store.sessionUser=su;
+  assert.equal((await fetch(base+'/api/me')).headers.get('cache-control'),'no-store');
+});
+test('/api/bootstrap: me shape plus own interviews, admin payload only for admins',async t=>{
+  const origin='http://localhost:4317';const app=await createApp({demo:true,filename:':memory:',origin});
+  await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+  t.after(async()=>{await new Promise(r=>app.server.close(r));await app.store.close();});
+  const base=`http://127.0.0.1:${app.server.address().port}`;
+  const get=async(path,cookie)=>(await fetch(base+path,{headers:cookie?{Cookie:cookie}:{}})).json();
+  async function login(persona){const r=await fetch(base+'/api/demo-login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({persona})});return r.headers.get('set-cookie').split(';')[0];}
+  const out=await get('/api/bootstrap');assert.deepEqual(out,await get('/api/me'));assert.equal(out.user,null);assert.ok(!('interviews' in out));
+  const cand=await login('candidate'),cb=await get('/api/bootstrap',cand),me=await get('/api/me',cand);
+  assert.deepEqual({...cb,interviews:undefined},{...me,interviews:undefined});assert.equal(cb.user.id,me.user.id);assert.equal(cb.capacity,me.capacity);
+  assert.deepEqual(cb.interviews,(await get('/api/interviews',cand)).interviews);
+  assert.ok(cb.interviews.length>0&&cb.interviews.every(i=>i.user_id===cb.user.id));assert.ok(!('admin' in cb));
+  const ad=await login('admin'),ab=await get('/api/bootstrap',ad);
+  assert.deepEqual(ab.admin,await get('/api/admin',ad));assert.deepEqual(ab.interviews,(await get('/api/interviews',ad)).interviews);assert.ok(ab.interviews.length>cb.interviews.length);
+  const pb=await get('/api/bootstrap',await login('pending'));assert.equal(pb.user.status,'pending');assert.equal(pb.capacity,null);assert.ok(!('interviews' in pb)&&!('admin' in pb));
+});
