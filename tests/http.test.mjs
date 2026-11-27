@@ -19,7 +19,7 @@ test('HTTP authentication, CSRF, concurrent booking, privacy, revocation and log
   const input={company:'Concurrent test',round:'Technical',start,end:start+3600000};
   const simultaneous=await Promise.all([request('/api/interviews',{...a,method:'POST',body:input}),request('/api/interviews',{...b,method:'POST',body:input})]);
   assert.deepEqual(simultaneous.map(x=>x.status).sort(),[201,409]);
-  const av=await request(`/api/availability?start=${start}&end=${start+86400000}`,a);assert.deepEqual(Object.keys(av.data.intervals[0]).sort(),['end','start']);
+  const av=await request(`/api/availability?start=${start}&end=${start+86400000}`,a);assert.deepEqual(Object.keys(av.data.intervals[0]).sort(),['end','mine','start']);
   const list=await request('/api/interviews',a);assert.ok(list.data.interviews.every(x=>x.user_id===a.user.id));
   const approve=await request(`/api/admin/users/${pending.user.id}`,{...admin,method:'PUT',body:{status:'approved'}});assert.equal(approve.status,200);
   assert.equal((await request('/api/interviews',pending)).status,200);

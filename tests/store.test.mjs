@@ -59,7 +59,9 @@ test('blocking revokes sessions and removing user releases entries',async t=>{
   const {s,admin,users:[a,b],booking}=await fixture(t);await s.save(a,booking(a));await s.run('INSERT INTO sessions VALUES(?,?,?,?)','token',a.id,'csrf',Date.now()+1000);await s.changeUser(admin,a.id,{status:'blocked'});assert.equal((await s.all('SELECT * FROM sessions')).length,0);await assert.rejects(async()=>s.list(await s.user(a.id)),/approval/);await s.changeUser(admin,a.id,{status:'removed'});assert.equal((await s.list(admin)).length,0);await assert.doesNotReject(()=>s.save(b,booking(b)));assert.ok((await s.adminData(admin)).audit.length>0);
 });
 test('availability reveals only intervals, never candidate details',async t=>{
-  const {s,users:[a,b],booking,start}=await fixture(t);await s.save(a,booking(a));const rows=await s.availability(b,start,start+86400000);assert.deepEqual(Object.keys(rows[0]).sort(),['end','start']);
+  const {s,users:[a,b],booking,start}=await fixture(t);await s.save(a,booking(a));const rows=await s.availability(b,start,start+86400000);assert.deepEqual(Object.keys(rows[0]).sort(),['end','mine','start']);
+  assert.equal(rows[0].mine,false);                                                                    // b did not book it
+  assert.equal((await s.availability(a,start,start+86400000))[0].mine,true);                           // a did
 });
 test('invalid dates, durations, statuses and capacity fail validation',async t=>{
   const {s,admin,users:[a],booking}=await fixture(t);const valid=booking(a);
