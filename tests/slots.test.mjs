@@ -28,9 +28,10 @@ test('slotState: available, booked at capacity 1 and 2, partial overlap, adjacen
   assert.equal(slotState(t,[...booked,{start:h(day,11),end:h(day,12)}],2,now),'booked');
   assert.equal(slotState(t,booked,1,h(day,11,10)),'past');               // past wins over booked
 });
-test('daySlots returns 24 half-hour slots from 08:00 IST',()=>{
+test('daySlots returns 48 half-hour slots covering the whole IST day',()=>{
   const day='2030-01-15',slots=daySlots(day,[],1,0);
-  assert.equal(slots.length,24);assert.equal(slots[0].start,h(day,8));assert.equal(slots.at(-1).start,h(day,19,30));
+  assert.equal(slots.length,48);assert.equal(slots[0].start,h(day,0));assert.equal(slots.at(-1).start,h(day,23,30));
+  assert.equal(slots.at(-1).start+SLOT_MS,dayStart('2030-01-16')); // the last slot ends exactly at the next midnight
   assert.ok(slots.every((s,i)=>i===0||s.start-slots[i-1].start===SLOT_MS));
   assert.ok(slots.every(s=>s.state==='available'));
 });
@@ -63,8 +64,25 @@ test('freeRun counts consecutive available slots from an index',()=>{
   const at=t=>slots.findIndex(s=>s.start===h(day,...t));
   assert.equal(freeRun(slots,at([8])),4);        // 8:00, 8:30, 9:00, 9:30 then 10:00 is booked
   assert.equal(freeRun(slots,at([10])),0);
-  assert.equal(freeRun(slots,at([19,30])),1);    // last slot of the grid
+  assert.equal(freeRun(slots,at([23,30])),1);    // last slot of the grid: the run stops at the end of the day
+  assert.equal(freeRun(slots,at([23])),2);
+  assert.equal(freeRun(slots,at([0])),20);       // 00:00 up to the booked 10:00
   assert.equal(freeRun(slots,-1),0);
+});
+test('late-night slots: a booked 23:30 slot, a midnight-crossing booking, and capacity 2',()=>{
+  const day='2030-01-15',now=h(day,0),next='2030-01-16';
+  const late=[{start:h(day,23,30),end:dayStart(next)}];
+  const slots=daySlots(day,late,1,now),at=t=>slots.findIndex(s=>s.start===h(day,...t));
+  assert.equal(slots.at(-1).state,'booked');assert.equal(slots.at(-2).state,'available');
+  assert.equal(freeRun(slots,at([23])),1);       // 23:00 is free but 23:30 is booked
+  assert.equal(daySlots(day,late,2,now).at(-1).state,'available'); // capacity 2: one booking leaves room
+  assert.equal(daySlots(day,[...late,{...late[0]}],2,now).at(-1).state,'booked');
+  // 23:30-00:30 (IST) occupies the last slot of this day and the first slot of the next
+  const cross=[{start:h(day,23,30),end:dayStart(next)+SLOT_MS}];
+  assert.equal(daySlots(day,cross,1,now).at(-1).state,'booked');
+  assert.equal(daySlots(next,cross,1,now)[0].state,'booked');assert.equal(daySlots(next,cross,1,now)[1].state,'available');
+  // the first slot of a day is bookable and past-aware
+  assert.equal(slotState(h(day,0),[],1,h(day,0)),'available');assert.equal(slotState(h(day,0),[],1,h(day,0,1)),'past');
 });
 test('durationOptions keeps odd existing durations and labels read well',()=>{
   assert.deepEqual(durationOptions(),[30,45,60,90,120]);

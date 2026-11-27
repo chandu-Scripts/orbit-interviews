@@ -54,6 +54,10 @@ export async function createApp(options={}) {
   async function body(req) {let text='';for await(const chunk of req){text+=chunk;fail(text.length>16384,'Request is too large.',413);}try{return JSON.parse(text||'{}');}catch{throw new AppError('Invalid JSON.');}}
   const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
   const redirect=(res,url)=>{res.writeHead(302,{Location:url});res.end();};
+  const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/slots.js':['public/slots.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
+  const files=new Map(); // read once per process; the ETag lets browsers revalidate cheaply after a deploy
+  const file=path=>{let f=files.get(path);if(!f){const body=readFileSync(resolve(root,assets[path][0]));f={body,etag:`"${createHash('sha256').update(body).digest('base64url')}"`};files.set(path,f);}return f;};
+  const me=async(actor,sess)=>({user:actor,csrf:sess?.csrf,demo,googleReady:configured,capacity:actor?.status==='approved'?await store.capacity():null});
   const server=http.createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -62,8 +66,13 @@ export async function createApp(options={}) {
     try {
       const url=new URL(req.url,origin), path=url.pathname, method=req.method;
       const c=cookies(req), key=hash(c.orbit_session||'');
-      const sess=await store.one('SELECT * FROM sessions WHERE token=? AND expires>?',key,Date.now());
-      const actor=sess?await store.user(sess.user_id):null;
+      const asset=['GET','HEAD'].includes(method)?assets[path]:undefined;
+      if(asset) {
+        const f=file(path);res.setHeader('Cache-Control','no-cache');res.setHeader('ETag',f.etag);
+        if((req.headers['if-none-match']||'').split(',').some(x=>x.trim().replace(/^W\//,'')===f.etag)){res.writeHead(304);return res.end();}
+        res.writeHead(200,{'Content-Type':`${asset[1]}; charset=utf-8`,'Content-Length':f.body.length});return res.end(method==='HEAD'?undefined:f.body);
+      }
+      const {sess,user:actor}=await store.sessionUser(key,Date.now());
       if(path.startsWith('/api')||path.startsWith('/auth')) {
         const ip=req.socket.remoteAddress, now=Date.now();
         if(rates.size>10000)for(const [k,v] of rates)if(now-v.at>60000)rates.delete(k);
@@ -74,7 +83,12 @@ export async function createApp(options={}) {
         if(path!=='/api/demo-login') fail(!sess||req.headers['x-csrf-token']!==sess.csrf,'Session expired. Refresh and sign in again.',403);
         fail(!(req.headers['content-type']||'').startsWith('application/json'),'JSON request required.',415);
       }
-      if(path==='/api/me'&&method==='GET')return json(res,200,{user:actor,csrf:sess?.csrf,demo,googleReady:configured,capacity:actor?.status==='approved'?await store.capacity():null});
+      if(path==='/api/me'&&method==='GET')return json(res,200,await me(actor,sess));
+      if(path==='/api/bootstrap'&&method==='GET') {
+        const info=await me(actor,sess);if(actor?.status!=='approved')return json(res,200,info);
+        const [interviews,adminData]=await Promise.all([store.list(actor),actor.role==='admin'?store.adminData(actor):undefined]);
+        return json(res,200,{...info,interviews,...(adminData?{admin:adminData}:{})});
+      }
       if(path==='/api/demo-login'&&method==='POST') {
         fail(!demo||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress),'Not found.',404);
         const input=await body(req),id=demoUsers[input.persona];fail(!id,'Unknown demo account.');
@@ -138,8 +152,7 @@ export async function createApp(options={}) {
         const um=path.match(/^\/api\/admin\/users\/([\w-]+)$/);if(um&&method==='PUT')return json(res,200,await store.changeUser(actor,um[1],await body(req)));
         throw new AppError('Not found.',404);
       }
-      const assets={'/':['public/index.html','text/html'],'/app.js':['public/app.js','text/javascript'],'/slots.js':['public/slots.js','text/javascript'],'/styles.css':['public/styles.css','text/css'],'/icon.svg':['public/icon.svg','image/svg+xml'],'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json']};
-      fail(method!=='GET'&&method!=='HEAD','Not found.',404);const asset=assets[path];fail(!asset,'Not found.',404);res.writeHead(200,{'Content-Type':`${asset[1]}; charset=utf-8`});res.end(method==='HEAD'?undefined:readFileSync(resolve(root,asset[0])));
+      throw new AppError('Not found.',404);
     }catch(e){const status=e.status||500;if(status===500)console.error('Request failed:',e.name);if(req.url.startsWith('/auth/'))return redirect(res,`/?authError=${encodeURIComponent(e.status?e.message:'Sign-in is temporarily unavailable. Please try again.')}`);json(res,status,{error:e.status?e.message:'Something went wrong. Please try again.'});}
   });
   return {server,store,demoUsers};
