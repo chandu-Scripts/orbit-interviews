@@ -287,3 +287,29 @@ html{scrollbar-gutter:stable}
 .flip-back .glass-form input,.flip-back .glass-form select{min-height:38px;padding:7px 11px}
 .flip-back .glass-form textarea{min-height:46px}
 .flip-back .glass-head,.flip-back .glass-title,.flip-back .glass-when{margin-bottom:6px}
+
+/* ---- booking success: tick draw, confetti blast, details, WhatsApp button ---- */
+.booked{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding-top:6px}
+.booked-burst{position:absolute;left:50%;top:44px;width:0;height:0;pointer-events:none;z-index:2}
+.booked-burst::before{content:"";position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid #4355dc80;opacity:0;animation:blast-ring .75s ease-out .15s}
+.confetti{position:absolute;left:0;top:0;width:8px;height:12px;border-radius:2px;background:var(--c,#4355dc);opacity:0;animation:confetti-pop 1.3s cubic-bezier(.2,.7,.3,1) var(--delay,0ms) forwards}
+@keyframes blast-ring{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(6)}}
+@keyframes confetti-pop{0%{opacity:1;transform:translate(0,0) rotate(0) scale(.4)}35%{opacity:1;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--rot) * .5)) scale(1)}100%{opacity:0;transform:translate(calc(var(--dx) * 1.15),calc(var(--dy) + 150px)) rotate(var(--rot)) scale(.9)}}
+.booked-tick{width:78px;height:78px;flex:none;animation:tick-pop .55s cubic-bezier(.3,1.7,.5,1) .5s both}
+.tick-circle{fill:#34c75922;stroke:#34c759;stroke-width:3;stroke-dasharray:151;stroke-dashoffset:151;animation:tick-draw .55s ease-out .05s forwards}
+.tick-check{fill:none;stroke:#34c759;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:tick-draw .4s ease-out .5s forwards}
+@keyframes tick-draw{to{stroke-dashoffset:0}}
+@keyframes tick-pop{0%{transform:scale(.85)}100%{transform:scale(1)}}
+.booked-title{margin:2px 0 0;font-size:21px;letter-spacing:-.3px;outline:none;animation:booked-rise .45s ease-out .6s both}
+.booked-sub{margin:0;font-size:12px;color:#566087;animation:booked-rise .45s ease-out .7s both}
+.booked-details{margin:6px 0 0;width:100%;display:grid;gap:5px;text-align:left;animation:booked-rise .45s ease-out .8s both}
+.booked-details>div{display:flex;justify-content:space-between;gap:12px;padding:7px 11px;border-radius:12px;background:#ffffff80;border:1px solid #ffffffb0;font-size:12px}
+.booked-details dt{color:#767b93;font-weight:600}
+.booked-details dd{margin:0;color:var(--ink);font-weight:650;text-align:right;overflow-wrap:anywhere}
+.booked-actions{margin-top:auto;width:100%;display:grid;gap:8px;padding-top:8px;animation:booked-rise .45s ease-out .9s both}
+@keyframes booked-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.wa-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 16px;border-radius:14px;background:#0f7a6d;color:#fff;font:inherit;font-size:14px;font-weight:650;text-decoration:none;box-shadow:0 8px 20px #0f7a6d40,inset 0 1px 0 #ffffff40}
+.wa-btn:hover{background:#0c6a5f}
+.wa-logo{width:20px;height:20px;flex:none}
+.booked-done{min-height:44px}
+@media(prefers-reduced-motion:reduce){.tick-circle,.tick-check{stroke-dashoffset:0}.confetti,.booked-burst{display:none}}

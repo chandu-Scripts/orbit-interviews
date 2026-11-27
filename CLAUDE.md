@@ -27,7 +27,7 @@ Node 24+ (ESM, `.mjs`), almost no dependencies (`pg` only; dev: `@electric-sql/p
 
 API routes (all JSON, non-GET need `Origin` = APP_ORIGIN, `X-CSRF-Token`, `Content-Type: application/json`): `/api/me`, `/api/interviews` (GET/POST), `/api/interviews/:id` (PUT/DELETE), `/api/interviews/:id/restore`, `/api/availability?start&end`, `/api/me/profile|summary|export|sessions/revoke`, `/api/admin`, `/api/admin/capacity`, `/api/admin/users/:id`, `/api/logout`, `/api/demo-login` (demo only), `/auth/google`, `/auth/google/callback`, `/auth/supabase/callback`. A new frontend file must be added to the `assets` whitelist in `server.mjs`.
 
-Production env (Render dashboard): `NODE_ENV=production`, `AUTH_PROVIDER=supabase`, `APP_ORIGIN` (https, no trailing slash), `DATABASE_URL` (Supabase Session pooler), `ADMIN_EMAILS`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Production refuses to start without `DATABASE_URL`, and refuses demo mode.
+Production env (Render dashboard): `NODE_ENV=production`, `ADMIN_WHATSAPP` (admin's WhatsApp number with country code, for the Notify button), `AUTH_PROVIDER=supabase`, `APP_ORIGIN` (https, no trailing slash), `DATABASE_URL` (Supabase Session pooler), `ADMIN_EMAILS`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Production refuses to start without `DATABASE_URL`, and refuses demo mode.
 
 ## Commands
 - `npm.cmd test` (run before every commit).
@@ -56,6 +56,7 @@ Production env (Render dashboard): `NODE_ENV=production`, `AUTH_PROVIDER=supabas
 - Dialogs wrap content in `.dlg-scroll` (patched `showModal`). Scroll lock is counter-based (`lockScroll/unlockScroll`, `body{position:fixed;top:-scrollY}`), plus `overscroll-behavior:contain`, `scrollbar-gutter:stable`.
 - `#slot-window` glass window: panel stack (`cal`, `slots`, `form`, `details`) on two alternating faces, `rotateY(calc(var(--step)*180deg))`; `glassShow/Push/Pop`, `openGlass(day)`, `openGlassInterview(id)`. `visualViewport` sets `--vv-h`/`--vv-top` and `.kbd`. Details panel supports edit, status, remove (confirm) and Change time (own slots count as free via `withoutOwn`).
 - Profile menu: Popover API (top layer) with class fallback. `@supports`/reduced-transparency/reduced-motion fallbacks exist.
+- Booking success: `showBooked(d)` (tick + `celebrate()` confetti via CSSOM custom props + details + WhatsApp link) in the laptop card back face (`host:'panel'`) or the glass stack (`done` panel). `refreshQuiet()` patches hero/stats/day list/history/slot grid after a new booking instead of `shell()` (which made the page jump). `public/notify.js` (`bookingMessage`, `waLink`) is whitelisted in `server.mjs`; admin number is the `ADMIN_WHATSAPP` env var (never commit a real number; exposed as `adminWhatsapp` to approved users only). WhatsApp button is for candidates only.
 - A reusable theme prompt for other apps was written in chat (not saved in the repo).
 
 ## Git
