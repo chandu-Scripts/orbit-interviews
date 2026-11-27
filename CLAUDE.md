@@ -38,6 +38,7 @@ Production env (Render dashboard): `NODE_ENV=production`, `AUTH_PROVIDER=supabas
 ## Business rules (don't break)
 - Display/enter IST (UTC+5:30), store UTC. Times in 15-minute steps, max 12h, same day.
 - An interview occupies whole 30-min slots (start floored, end ceiled): 11:00-11:45 blocks 11:00-12:00. Same logic in SQL (`OCC_START/OCC_END`) and in `slots.js` (`occupiedWindow`, `peakIn`). Slots cover the full day, 12:00 am-11:30 pm IST (48 slots, `FIRST_SLOT_MIN=0`, `SLOT_COUNT=48`); `freeRun` stops at the end of the day, and a booking ending at midnight is entered as end `00:00` (next day) in the desktop editor.
+- Slot grids: `/api/availability` intervals carry `mine` (caller's own interviews); `slotState` shows own slots as booked even when capacity has room, others see them available until capacity is full. `withoutOwn` drops the viewer's own interval first (capacity > 1). Admin grid marks only the admin's own interviews (server still rejects a busy candidate on save).
 - Global `capacity` (admin setting) counts max simultaneous scheduled interviews; each candidate may have only one scheduled interview at a time. New interviews must be in the future.
 - Optimistic concurrency: PUT/DELETE must send current `revision`; mismatch → 409.
 - Statuses: scheduled / completed / cancelled. Removal is soft (`deleted=1`), admin can restore (re-validates).

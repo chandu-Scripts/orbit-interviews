@@ -14,8 +14,10 @@ export function peakIn(intervals, start, end) {
 }
 
 // 'past' wins over 'booked': a past slot can no longer be booked either way.
+// An interval flagged `mine` (the viewer's own interview) always reads as booked: nobody can hold two interviews at once.
 export function slotState(start, intervals, capacity, now) {
   if (start < now) return 'past';
+  if (intervals.some(x => x.mine && x.start < start + SLOT_MS && x.end > start)) return 'booked';
   return peakIn(intervals, start, start + SLOT_MS) >= capacity ? 'booked' : 'available';
 }
 
@@ -45,7 +47,9 @@ export const occupiedWindow = (start, end) => ({ start: Math.floor(start / SLOT_
 // Availability includes the interview being edited; drop its own occupied window so it does not block itself.
 export function withoutOwn(intervals, start, end) {
   const own = occupiedWindow(start, end);
-  const i = intervals.findIndex(x => x.start === own.start && x.end === own.end);
+  const same = x => x.start === own.start && x.end === own.end;
+  const mine = intervals.findIndex(x => same(x) && x.mine); // with capacity > 1 drop the viewer's own interval, not another candidate's
+  const i = mine >= 0 ? mine : intervals.findIndex(same);
   return i < 0 ? intervals : [...intervals.slice(0, i), ...intervals.slice(i + 1)];
 }
 
