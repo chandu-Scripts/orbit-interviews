@@ -273,7 +273,7 @@ document.addEventListener('submit',async event=>{if(!['interview-form','capacity
   if(f.dataset.mode==='edit')await api(`/api/interviews/${f.dataset.id}`,'PUT',{...body,status:glass.draft.status,revision:glass.edit.revision});else await api('/api/interviews','POST',{...body,status:'scheduled'});
   (glass.host==='panel'?flipBack():$('#slot-window').close());await refresh();toast('Interview saved. You’re all set.');}
  if(f.id==='capacity-form')await mutate(()=>api('/api/admin/capacity','PUT',{capacity:Number(f.elements.capacity.value)}),'Interview limit updated.');
- }catch(e){if(f.id==='interview-form')$('#form-error').textContent=e.message;else if(f.id==='glass-booking')f.querySelector('#glass-error').textContent=e.message;else toast(e.message);}finally{b.disabled=false;}});
+ }catch(e){if(f.id==='interview-form')$('#form-error').textContent=e.message;else if(f.id==='glass-booking'){const el=f.querySelector('#glass-error');el.textContent=e.message;if(glass.host==='panel')el.scrollIntoView({block:'nearest',behavior:'smooth'});}else toast(e.message);}finally{b.disabled=false;}});
 $('#editor').addEventListener('click',e=>{if(e.target===$('#editor'))$('#editor').close();});
 // Free hosting sleeps when idle: tell the user why the first load is slow.
 const wakeTimer=setTimeout(()=>{const p=document.querySelector('#main.loading p');if(p)p.textContent='Waking the server up… the first visit can take up to a minute.';},6000);
