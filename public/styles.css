@@ -289,7 +289,7 @@ html{scrollbar-gutter:stable}
 .flip-back .glass-head,.flip-back .glass-title,.flip-back .glass-when{margin-bottom:6px}
 
 /* ---- booking success: tick draw, confetti blast, details, WhatsApp button ---- */
-.booked{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding-top:6px}
+.booked-view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding-top:6px}
 .booked-burst{position:absolute;left:50%;top:44px;width:0;height:0;pointer-events:none;z-index:2}
 .booked-burst::before{content:"";position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid #4355dc80;opacity:0;animation:blast-ring .75s ease-out .15s}
 .confetti{position:absolute;left:0;top:0;width:8px;height:12px;border-radius:2px;background:var(--c,#4355dc);opacity:0;animation:confetti-pop 1.3s cubic-bezier(.2,.7,.3,1) var(--delay,0ms) forwards}
@@ -334,3 +334,14 @@ html{scrollbar-gutter:stable}
  .week-strip .day:not(.selected):hover::before{background:#4355dc1f;box-shadow:0 14px 22px #4355dc33,inset 0 0 0 1px #4355dc4d}
  .week-strip .day:not(.selected):hover>span,.week-strip .day:not(.selected):hover>strong{color:var(--blue)}
 }
+
+/* ---- buttons: hover moves ONLY the transform. No gradient-to-colour swap, no filter, no box-shadow animation (those repainted every frame and made the button look like it shook); the glow is a layer faded with opacity ---- */
+.primary,.secondary,.hero-button{isolation:isolate;will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.primary,.hero-button{transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.secondary{transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s}
+.primary:hover{background:linear-gradient(180deg,#6475f4,#3f4fd2);filter:none;box-shadow:0 10px 24px #4355dc42,inset 0 1px 0 #ffffff73,inset 0 -1px 0 #00000014;transform:translateY(-2px)}
+.hero-button:hover{box-shadow:none;transform:translateX(3px)}
+.primary::before,.hero-button::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;opacity:0;transition:opacity .25s;box-shadow:0 14px 26px #4355dc55}
+.hero-button::before{box-shadow:0 8px 18px #4355dc30}
+.primary:hover::before,.hero-button:hover::before{opacity:1}
+.primary:active,.secondary:active{transform:scale(.97)}
