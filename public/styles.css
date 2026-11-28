@@ -133,7 +133,7 @@ body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none
 }
 .stats article,.calendar-panel,.availability-panel,.history-panel,.settings-card,.person-card,.signin-panel,.sidebar-note,.interview-card{position:relative}
 .hero-panel{background:linear-gradient(135deg,#d9e0ffb8,#efe3ff94)}
-.sidebar::after,.topbar::after,.bottom-nav::after,.stats article::after,.calendar-panel::after,.availability-panel::after,.history-panel::after,.settings-card::after,.person-card::after,.signin-panel::after,.hero-panel::after,.profile-menu::after,.floating-note::after,dialog[open]::after{
+.sidebar::after,.topbar::after,.bottom-nav::after,.stats article::after,.calendar-panel::after,.availability-panel::after,.history-panel::after,.settings-card::after,.person-card::after,.signin-panel::after,.hero-panel::after,.profile-menu::after,.floating-note::after,dialog[open]::after,.date-popover::after{
   content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:3;
   background:conic-gradient(from var(--shine),#4355dc00 0deg,#4355dc99 28deg,#6f8cffe0 50deg,#cfdcff 62deg,#ffffff 67deg,#ffffff00 76deg,#4355dc14 92deg,#4355dc00 170deg,#4355dc00 180deg,#4355dc99 208deg,#6f8cffe0 230deg,#cfdcff 242deg,#ffffff 247deg,#ffffff00 256deg,#4355dc14 272deg,#4355dc00 360deg);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
@@ -191,7 +191,7 @@ dialog::backdrop{background:#2a2f6a38;-webkit-backdrop-filter:blur(8px);backdrop
 }
 
 /* ---- glass refinements ---- */
-.sidebar::after,.topbar::after,.bottom-nav::after,.stats article::after,.calendar-panel::after,.availability-panel::after,.history-panel::after,.settings-card::after,.person-card::after,.signin-panel::after,.hero-panel::after,.profile-menu::after,.floating-note::after,dialog[open]::after{padding:2px}
+.sidebar::after,.topbar::after,.bottom-nav::after,.stats article::after,.calendar-panel::after,.availability-panel::after,.history-panel::after,.settings-card::after,.person-card::after,.signin-panel::after,.hero-panel::after,.profile-menu::after,.floating-note::after,dialog[open]::after,.date-popover::after{padding:2px}
 @media(min-width:721px){
   .topbar{margin:12px 12px 0 0;border:1px solid var(--glass-edge);border-radius:22px;height:70px;padding:0 32px}
   .topbar::after{border-radius:22px}
@@ -345,3 +345,20 @@ html{scrollbar-gutter:stable}
 .hero-button::before{box-shadow:0 8px 18px #4355dc30}
 .primary:hover::before,.hero-button:hover::before{opacity:1}
 .primary:active,.secondary:active{transform:scale(.97)}
+
+/* ---- glass date picker (replaces the native date popup) ---- */
+.date-picker{padding:0!important;border:0!important}
+.date-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;padding:0 11px;border:1px solid var(--glass-edge);border-radius:10px;background:var(--glass-tile);box-shadow:var(--tile-shadow);color:#4a5276;font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-align:left;transition:border-color .2s,color .2s}
+.date-btn .icon{width:15px;height:15px;color:#8d94b2;flex:none}
+.date-btn:hover{border-color:#4355dc66;color:var(--blue)}
+.date-btn[aria-expanded="true"]{border-color:var(--blue);color:var(--blue)}
+label .date-btn{width:100%;min-height:47px;padding:0 13px;font-size:14px;background:#ffffff80;border:1px solid #ffffffb8;box-shadow:inset 0 1px 2px #3d49a014}
+.date-popover[popover]{position:fixed;inset:auto;top:var(--pop-top,0);left:var(--pop-left,0);margin:0;width:min(300px,calc(100vw - 24px));padding:14px 14px 10px;overflow:visible;color:var(--ink);border:1px solid #ffffffa6;border-radius:22px;background:linear-gradient(135deg,#ffffffee,#f2f1ffd8);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:0 22px 60px #2a329040,inset 0 1px 0 #fffffff0;animation:pop-in .2s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+@supports not selector(:popover-open){.date-popover{display:none}.date-popover.open{display:block}}
+.date-popover .glass-day.selected{background:var(--blue)}
+.date-popover .glass-day:focus-visible,.date-popover .glass-icon-btn:focus-visible,.date-today:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.date-pop-foot{display:flex;justify-content:center;margin-top:8px}
+.date-today{border:0;background:transparent;color:var(--blue);font:inherit;font-size:12px;font-weight:650;padding:6px 14px;border-radius:999px;cursor:pointer}
+.date-today:hover:not(:disabled){background:#4355dc14}
+.date-today:disabled{opacity:.4;cursor:default}
