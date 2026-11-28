@@ -48,7 +48,7 @@ Production env (Render dashboard): `NODE_ENV=production`, `ADMIN_WHATSAPP` (admi
 ## Frontend rules
 - **CSP: `script-src 'self'; style-src 'self'`**. No inline `<script>`, no `style=""` attributes. Use classes or `el.style.setProperty(...)` (CSSOM is allowed). Escape all user text with `escape()`.
 - Single `state` object, `shell()` re-renders the page; use `updateSchedule()` for date/week changes (no full re-render). One delegated click handler on `data-action` / `data-view` / `data-date`; submit handler for `interview-form`, `capacity-form`, `glass-booking`.
-- `isMobile()` = `max-width:720px`: Add interview / View interview open the glass window; desktop uses `#editor` and the inline "Find your space" grid (hidden on mobile).
+- `isMobile()` = `max-width:720px`: **Add interview (all buttons) opens the glass window on every screen size**; View/Edit interview opens the glass window on mobile and the `#editor` dialog on laptop. The inline "Find your space" card (flip form) is laptop-only. Button hover moves only `transform` (glow = faded `::before`; no gradient swap/filter/box-shadow animation). Never reuse the state class names `.booked/.available/.past` for containers (the success screen container is `.booked-view`).
 
 ### Glass theme (whole app)
 - Animated pastel mesh (`body::before`, `mesh-drift`). Tokens: `--glass-fill`, `--glass-fill-strong`, `--glass-tile`, `--glass-edge`, `--glass-blur`, `--glass-shadow`, `--tile-shadow`. Brand blue `#4355dc`.
