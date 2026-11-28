@@ -313,3 +313,24 @@ html{scrollbar-gutter:stable}
 .wa-logo{width:20px;height:20px;flex:none}
 .booked-done{min-height:44px}
 @media(prefers-reduced-motion:reduce){.tick-circle,.tick-check{stroke-dashoffset:0}.confetti,.booked-burst{display:none}}
+
+/* ---- hover without jitter: the (invisible) hit area reaches past the lift, so the pointer never leaves the element and hover cannot flicker ---- */
+.primary,.secondary,.hero-button{position:relative;transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s,box-shadow .25s,filter .2s}
+.primary::after,.secondary::after,.hero-button::after{content:"";position:absolute;inset:-4px}
+
+/* ---- Your schedule: 3D blue hover on days and a blue highlight that glides to the selected day ---- */
+.week-strip{position:relative;isolation:isolate}
+.week-strip .day{position:relative;background:transparent;box-shadow:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),color .2s .08s}
+.week-strip .day::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--glass-tile);box-shadow:var(--tile-shadow);z-index:-2;transition:background .25s,box-shadow .25s,opacity .25s}
+.week-strip .day::after{content:"";position:absolute;inset:-10px 0}
+.week-strip .day.today:not(.selected){background:transparent}
+.week-strip .day.today:not(.selected)::before{background:#ffffffb8}
+.week-strip .day.selected{background:transparent;box-shadow:none;color:#fff;transform:none;transition:transform .3s cubic-bezier(.2,.8,.2,1),color .2s .22s}
+.week-strip .day.selected::before{opacity:0}
+.day-glide{position:absolute;left:0;top:0;width:var(--gw,0px);height:var(--gh,0px);transform:translate3d(var(--gx,0px),var(--gy,0px),0);border-radius:12px;background:linear-gradient(180deg,#6475f4,var(--blue));box-shadow:0 10px 20px #4355dc45;z-index:-1;pointer-events:none;transition:transform .55s cubic-bezier(.3,1.25,.4,1),width .3s,height .3s}
+.day-glide.is-placing{transition:none}
+@media(hover:hover){
+ .week-strip .day:not(.selected):hover{transform:perspective(420px) translateY(-5px) translateZ(12px) rotateX(9deg);transform-origin:50% 100%}
+ .week-strip .day:not(.selected):hover::before{background:#4355dc1f;box-shadow:0 14px 22px #4355dc33,inset 0 0 0 1px #4355dc4d}
+ .week-strip .day:not(.selected):hover>span,.week-strip .day:not(.selected):hover>strong{color:var(--blue)}
+}
