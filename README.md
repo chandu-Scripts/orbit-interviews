@@ -32,7 +32,7 @@ Google documentation: https://developers.google.com/identity/protocols/oauth2/we
 
 The server supports `AUTH_PROVIDER=supabase` using Google's OAuth provider through Supabase's PKCE flow. The default remains `google` when `AUTH_PROVIDER` is unset. No service-role key is needed.
 
-**Verification status (2026-11-06, local, `http://localhost:4317`):** a real Supabase-backed Google sign-in was verified end to end. Admin sign-in linked to the existing admin account with entries preserved; anonymous requests to protected APIs returned 401; logout revoked the app session; a new account landed in pending approval; after approval it saw only its own entries and got 403 on the admin API; a conflicting booking was rejected; a blocked account was refused sign-in and its sessions were revoked. Not yet verified: a deployment on a production HTTPS domain, and mobile/browser-device checks.
+**Verification status (2026-11-06, local, `http://localhost:4317`):** a real Supabase-backed Google sign-in was verified end to end. Admin sign-in linked to the existing admin account with entries preserved; anonymous requests to protected APIs returned 401; logout revoked the app session; a new account landed in pending approval; after approval it saw only its own entries and got 403 on the admin API; a conflicting booking was rejected; a blocked account was refused sign-in and its sessions were revoked. The app has since been deployed (see **Hosting**); that run did not cover a production HTTPS domain or real-device checks.
 
 1. In the intended Supabase project, enable the Google provider and enter the existing Google OAuth client ID and secret privately in its provider settings.
 2. Add `https://YOUR_PROJECT.supabase.co/auth/v1/callback` to the Google client's authorized redirect URIs. Keep the existing localhost callback for rollback.
@@ -57,7 +57,7 @@ References: [Google provider setup](https://supabase.com/docs/guides/auth/social
 - Rescheduling is atomic; a rejected change leaves the original entry intact. Revision checks prevent stale edits from overwriting newer changes.
 - Cancellation or removal frees capacity. Removal is recoverable by admins; restoration rechecks capacity and candidate approval.
 - Lowering capacity preserves existing interviews and displays a conflict warning.
-- **Add interview** (and the per-day add button) opens, on every screen size, one frosted-glass window with three steps: pick a date on the calendar, the window flips to that day's 30-minute slots (green available, red booked, grey past), and tapping a green slot flips it again to a compact booking form for that time (company, round, duration, notes; admins also choose the candidate). Duration chips are limited to the consecutive free slots, and server rejections (for example a slot taken meanwhile) show inside the window. On mobile, opening an interview (View interview and every interview card) uses the same window: edit company, round, status and notes, remove it (with confirmation), or tap **Change time** to pick a new date and slot (the interview's own slots count as free). On a laptop, viewing or editing an existing interview keeps the standard dialog, and the inline "Find your space" slot grid, which is hidden on mobile because the window replaces it. While any dialog is open the page behind is locked (no scroll leaking), and the glass window pins itself above the on-screen keyboard.
+- **Add interview** (and the per-day add button) opens, on every screen size, one frosted-glass window with three steps: pick a date on the calendar, the window flips to that day's 30-minute slots (green available, red booked, grey past), and tapping a green slot flips it again to a compact booking form for that time (company, round, duration, notes; admins also choose the candidate). Duration chips are limited to the consecutive free slots, and server rejections (for example a slot taken meanwhile) show inside the window. On mobile, opening an interview (View interview and every interview card) uses the same window: edit company, round, status and notes, remove it (with confirmation), or tap **Change time** to pick a new date and slot (the interview's own slots count as free). On a laptop, viewing or editing an existing interview keeps the standard dialog. Laptops also have the inline "Find your space" slot grid (clicking a free slot flips that card to a booking form); it is hidden on mobile because the window replaces it. While any dialog is open the page behind is locked (no scroll leaking), and the glass window pins itself above the on-screen keyboard.
 - Blocking prevents access but preserves interviews. Removing a candidate revokes access and soft-deletes their entries. Reapproving a removed candidate does not automatically restore interviews.
 - Candidates see only their own entries. Shared availability exposes start/end intervals without names, companies, notes, or IDs.
 - Rescheduling is recorded in the activity history; current interview statuses are Scheduled, Completed, and Cancelled.
@@ -103,11 +103,11 @@ This is a persistent Node server, not a static website, so serverless platforms 
 
 ### Render (free web service) with Supabase Postgres
 
-`render.yaml` defines the service. A free Render service sleeps after a period of inactivity and wakes slowly on the next request; a free Supabase project pauses after a week of inactivity. Check both providers' current limits.
+`render.yaml` defines the service, and the app is live at https://orbit-interviews.onrender.com, redeploying on every push to `main`. A free Render service sleeps after a period of inactivity and wakes slowly on the next request; a free Supabase project pauses after a week of inactivity. Check both providers' current limits.
 
 1. Create the Supabase Postgres connection string (Session pooler) and keep it private.
 2. In Render, create a Blueprint or Web Service from this GitHub repo.
-3. Set the secret variables in the Render dashboard: `DATABASE_URL`, `ADMIN_EMAILS`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_ORIGIN` (the exact `https://` service URL, no trailing slash). Render supplies `PORT`.
+3. Set the secret variables in the Render dashboard: `DATABASE_URL`, `ADMIN_EMAILS`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `APP_ORIGIN` (the exact `https://` service URL, no trailing slash). `ADMIN_WHATSAPP` is optional (see **Booking confirmation and WhatsApp notice**). Render supplies `PORT`.
 4. In Supabase Auth URL Configuration, set Site URL to that origin and allow `https://YOUR_DOMAIN/auth/supabase/callback**`.
 5. Sign in as the admin and run the verification checklist below.
 
@@ -130,12 +130,13 @@ Browser verification checklist:
 - Check keyboard focus, native dialog focus trapping, date/time controls, scrolling with the mobile keyboard open, and reduced-motion settings.
 - Run a real Google login round trip on the deployment domain.
 
-The automated suite (36 tests) passes against PGlite. Visual/mobile-device verification remains unverified. The real Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; it has not been run on a deployment domain. No public deployment has been made.
+The automated suite (49 tests) passes against PGlite. UI changes have been checked in desktop Chrome, with mobile widths emulated; checks on real iOS and Android devices are not recorded. The full Google sign-in round trip (via Supabase Auth) was verified locally on 2026-11-06; the checklist above has not been recorded as run on the deployed site.
 
 ## Files
 
 - `server.mjs`: HTTP server, sessions, Google OAuth, API routing and local demo.
 - `public/notify.js`: pure helpers for the WhatsApp message and link.
+- `public/slots.js`: pure slot, calendar and duration helpers shared with the tests.
 - `lib/store.mjs`: PostgreSQL access, transactions, permissions, capacity rules and audit history.
 - `db/schema.sql`: database schema and Row Level Security.
 - `public/`: dependency-free responsive interface, animations and manifest.

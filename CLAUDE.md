@@ -1,14 +1,14 @@
 # Orbit Interviews
 
 Mobile-first interview **tracker** for candidates and admins. Candidates record interviews already arranged with companies; Orbit does not book or cancel anything with the companies.
-Live: https://orbit-interviews.onrender.com · Repo: https://github.com/chandu-Scripts/orbit-interviews (private) · Full docs: `README.md`.
+Live: https://orbit-interviews.onrender.com · Repo: https://github.com/chandu-Scripts/orbit-interviews (public repo: never commit personal data, phone numbers or secrets) · Full docs: `README.md`.
 
 ## How the user works
 - Writes in Tenglish (Telugu + English). Reply in the same style: short, direct.
 - Step by step. Often says "tell me what you understood, don't implement anything": then only explain and wait for "ok / yes / go ahead".
 - After approval: new feature branch, implement, run tests. **Merge to `main` and push only when asked** ("main lo merge chesi push chey"). Render auto-deploys on push; the user then asks "deploy check chey".
 - Always say what you could not verify (real iPhone keyboard, blur/flip performance, mobile layout on a device, production Google login).
-- Never put passwords, DB URLs or keys in chat, files, URLs or screenshots (an old DB password leaked via screenshots once and had to be rotated).
+- Never put passwords, DB URLs or keys in chat, files, URLs or screenshots.
 
 ## Stack and layout
 Node 24+ (ESM, `.mjs`), almost no dependencies (`pg` only; dev: `@electric-sql/pglite`). No build step. Vanilla JS frontend.
@@ -20,8 +20,8 @@ Node 24+ (ESM, `.mjs`), almost no dependencies (`pg` only; dev: `@electric-sql/p
 | `lib/supabase-auth.mjs` | Supabase Google PKCE: `authorize`, `exchange` (verifies identity via `/user`; user_metadata never grants roles). |
 | `lib/export.mjs` | `interviewsCsv` (formula-injection safe), `exportJson`, IST formatting. |
 | `db/schema.sql` | `users, interviews, settings, audit, sessions`; RLS enabled with no policies. Applied idempotently at startup. Times are UTC epoch ms in BIGINT. |
-| `public/` | `index.html` (shell, `#editor`, `#confirm-dialog`, `#slot-window` dialogs, `#profile-menu`), `app.js` (whole UI, dense one-line-style code), `slots.js` (pure helpers, shared with tests), `styles.css`, manifest + icon. |
-| `tests/` | `store`, `http`, `export`, `slots`, `supabase-auth` tests (36, Node test runner, in-memory PGlite). |
+| `public/` | `index.html` (shell, `#editor`, `#confirm-dialog`, `#slot-window` dialogs, `#profile-menu`), `app.js` (whole UI, dense one-line-style code), `slots.js` and `notify.js` (pure helpers, shared with tests), `styles.css`, manifest + icon. |
+| `tests/` | `store`, `http`, `export`, `slots`, `notify`, `supabase-auth` tests (49, Node test runner, in-memory PGlite). |
 | `render.yaml` | Render web service (free), `healthCheckPath: /api/me`, secrets set in the dashboard. |
 | `.claude/skills/frontend-design`, `.agents/skills/...` | Installed design skill (don't edit). |
 
@@ -43,7 +43,7 @@ Production env (Render dashboard): `NODE_ENV=production`, `ADMIN_WHATSAPP` (admi
 - Optimistic concurrency: PUT/DELETE must send current `revision`; mismatch → 409.
 - Statuses: scheduled / completed / cancelled. Removal is soft (`deleted=1`), admin can restore (re-validates).
 - Users: pending → approved/rejected/blocked/removed. Admin only assigned at first login via `ADMIN_EMAILS`. Non-approved users have sessions deleted. Candidates see only their own interviews; availability exposes intervals only.
-- Sessions: opaque, hashed, 24h, HttpOnly cookie `orbit_session`. Rate limit 300 req/min per IP (behind Render all users share one IP: known, fix pending).
+- Sessions: opaque, hashed, 24h, HttpOnly cookie `orbit_session`. Rate limit 300 req/min per IP (see README, Hosting).
 
 ## Frontend rules
 - **CSP: `script-src 'self'; style-src 'self'`**. No inline `<script>`, no `style=""` attributes. Use classes or `el.style.setProperty(...)` (CSSOM is allowed). Escape all user text with `escape()`.
@@ -66,8 +66,9 @@ Production env (Render dashboard): `NODE_ENV=production`, `ADMIN_WHATSAPP` (admi
 
 ## Known gaps / pending
 - **Dark theme**: proposal awaiting answers (default Auto/Light, navy vs black, toggle location, "Reduce effects" toggle). Do not implement before the user answers.
-- Ideas not started: `.ics` calendar export + reminders, CI + backups, rate-limit fix using the proxy IP, a full login test on the production domain.
+- Ideas not started: `.ics` calendar export + reminders, CI + backups, a full login test on the production domain.
 - Google consent screen is still in Testing mode (test users only). Render free sleeps after ~15 min (~50s wake); Supabase free pauses after ~1 week idle.
 - `data/archive-*` and `data/backups/` contain personal data (git-ignored); the user must delete them themselves.
 - Unverified on real devices: glass UI blur/flip performance, iPhone keyboard behaviour, mobile layout.
+- Small items: date picker can cover its field on short screens; Start/End time fields are still native inputs; success screen focuses the title rather than Done; hero "View interview" has no press effect.
 - Minor cleanup: dead `.check-slots-button` CSS in `styles.css`.
